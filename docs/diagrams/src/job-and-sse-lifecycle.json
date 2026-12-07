@@ -1,0 +1,130 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "持久化任务队列与恢复生命周期",
+    "locale": "zh-CN",
+    "output": "docs/diagrams/job-and-sse-lifecycle.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/Susurrium/PkuHoleStudio.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "6ef79f8f7987137d896c160b1a99aebb42e7210f"
+    }
+  },
+  "mainPath": ["queued", "running", "completed"],
+  "states": [
+    {
+      "id": "queued",
+      "type": "start",
+      "label": "Queued",
+      "sublabel": "入库排队",
+      "tag": "15 类任务",
+      "step": "01",
+      "sources": [
+        { "path": "internal/jobs/types.go", "line": 44, "end_line": 73 },
+        { "path": "internal/jobs/manager.go", "line": 117, "end_line": 149 }
+      ]
+    },
+    {
+      "id": "running",
+      "type": "active",
+      "label": "Running",
+      "sublabel": "检查点推进与 SSE",
+      "tag": "单 Worker",
+      "step": "02",
+      "sources": [
+        { "path": "internal/jobs/manager.go", "line": 347, "end_line": 420 }
+      ]
+    },
+    {
+      "id": "completed",
+      "type": "success",
+      "label": "Completed",
+      "sublabel": "全部条目成功",
+      "tag": "终态",
+      "step": "03",
+      "sources": [
+        { "path": "internal/jobs/types.go", "line": 47, "end_line": 55 }
+      ]
+    },
+    {
+      "id": "paused",
+      "type": "waiting",
+      "label": "Paused",
+      "sublabel": "手动暂停或重启恢复",
+      "tag": "可恢复",
+      "sources": [
+        { "path": "internal/jobs/manager.go", "line": 59, "end_line": 70 },
+        { "path": "internal/jobs/manager.go", "line": 159, "end_line": 188 }
+      ]
+    },
+    {
+      "id": "partial",
+      "type": "decision",
+      "label": "Partial",
+      "sublabel": "部分条目失败",
+      "tag": "可重试失败项",
+      "sources": [
+        { "path": "internal/jobs/types.go", "line": 48, "end_line": 70 },
+        { "path": "internal/jobs/manager.go", "line": 206, "end_line": 240 }
+      ]
+    },
+    {
+      "id": "failed",
+      "type": "failure",
+      "label": "Failed",
+      "sublabel": "执行报错终止",
+      "tag": "可重试",
+      "sources": [
+        { "path": "internal/jobs/types.go", "line": 49, "end_line": 70 }
+      ]
+    },
+    {
+      "id": "cancelled",
+      "type": "neutral",
+      "label": "Cancelled",
+      "sublabel": "用户主动取消",
+      "tag": "可重试",
+      "sources": [
+        { "path": "internal/jobs/manager.go", "line": 189, "end_line": 205 }
+      ]
+    }
+  ],
+  "transitions": [
+    { "id": "q-r", "from": "queued", "to": "running", "label": "调度领取" },
+    { "id": "r-c", "from": "running", "to": "completed", "label": "全部成功", "variant": "emphasis" },
+    { "id": "q-p", "from": "queued", "to": "paused", "label": "暂停" },
+    { "id": "r-p", "from": "running", "to": "paused", "label": "暂停" },
+    { "id": "p-q", "from": "paused", "to": "queued", "label": "恢复" },
+    { "id": "r-part", "from": "running", "to": "partial", "label": "部分失败", "variant": "dashed" },
+    { "id": "r-f", "from": "running", "to": "failed", "label": "致命错误", "variant": "security" },
+    { "id": "q-x", "from": "queued", "to": "cancelled", "label": "取消" },
+    { "id": "r-x", "from": "running", "to": "cancelled", "label": "取消" },
+    { "id": "p-x", "from": "paused", "to": "cancelled", "label": "取消" },
+    { "id": "part-q", "from": "partial", "to": "queued", "label": "重试" },
+    { "id": "f-q", "from": "failed", "to": "queued", "label": "重试" },
+    { "id": "x-q", "from": "cancelled", "to": "queued", "label": "重试" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "重启恢复与 SSE 补发",
+      "items": [
+        "NewManager 启动时执行 RecoverRunningToPaused，避免异常退出后无控重放",
+        "jobs / job_items / job_events 持久化检查点与递增序列号",
+        "GET /api/v1/jobs/:id/events 支持 Last-Event-ID 先补发缺失事件再接续实时流"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "受控特例与并行更新",
+      "items": [
+        "import_archive 与已退役 monitor_latest 仅开放 cancel 控制",
+        "TUI 以 DisableJobs=true 启动，仅 Web/Server 拥有任务执行权",
+        "关注洞持续更新由 PostUpdateService 独立调度（上限 20 洞 / 100 次预算 / CAS 防覆盖）"
+      ]
+    }
+  ]
+}

@@ -23,3 +23,5 @@ scripts/
 
 !web/**/*.html
 !web/**/*.json
+!docs/diagrams/*.html
+!docs/diagrams/src/*.json

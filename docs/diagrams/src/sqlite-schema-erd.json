@@ -1,0 +1,422 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "PkuHoleStudio 本地 SQLite 核心表 ER 图",
+    "locale": "zh-CN",
+    "output": "docs/diagrams/sqlite-schema-erd.html",
+    "quality_profile": "standard",
+    "repository": {
+      "url": "https://github.com/Susurrium/PkuHoleStudio.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "6ef79f8f7987137d896c160b1a99aebb42e7210f"
+    },
+    "views": [
+      {
+        "id": "content-domain",
+        "label": "内容与媒体域",
+        "focus": ["posts", "comments", "media", "post_sources"],
+        "note": "posts 与 comments 为基础实体，配合 FTS5 触发器与内容寻址媒体。"
+      },
+      {
+        "id": "research-domain",
+        "label": "个人整理与项目",
+        "focus": ["posts", "local_tags", "post_tags", "research_projects", "project_posts"],
+        "note": "标签、项目与笔记独立于远端字段，重复同步不丢失。"
+      },
+      {
+        "id": "jobs-observer-ai",
+        "label": "任务、Observer 与 AI",
+        "focus": ["jobs", "job_items", "post_update_schedules", "post_availability", "ai_sessions", "ai_messages"],
+        "note": "持久任务、关注洞调度、Observer 删帖状态与 AI 证据链路。"
+      }
+    ]
+  },
+  "layout": {
+    "mode": "grid",
+    "gapX": 56,
+    "gapY": 34,
+    "entityW": 272
+  },
+  "entities": [
+    {
+      "id": "posts",
+      "label": "posts",
+      "sublabel": "迁移 1 · 帖子主表",
+      "tag": "核心帖子",
+      "row": 0,
+      "col": 0,
+      "width": 272,
+      "sources": [
+        { "path": "internal/models/treehole.go", "line": 49, "end_line": 93 },
+        { "path": "internal/db/migrations.go", "line": 48, "end_line": 54 }
+      ],
+      "attributes": [
+        { "name": "pid", "type": "int32", "key": "pk" },
+        { "name": "text", "type": "text" },
+        { "name": "type", "type": "text" },
+        { "name": "timestamp", "type": "int32" },
+        { "name": "hidden", "type": "int" },
+        { "name": "reply", "type": "int16" },
+        { "name": "likenum", "type": "int16" },
+        { "name": "extra", "type": "int32" },
+        { "name": "anonymous", "type": "int" },
+        { "name": "protected", "type": "int16" },
+        { "name": "is_top", "type": "int" },
+        { "name": "label", "type": "int16" },
+        { "name": "status", "type": "int16" },
+        { "name": "is_comment", "type": "int" },
+        { "name": "tags_ids", "type": "text" },
+        { "name": "auto_tags_ids", "type": "text" },
+        { "name": "mgr_tags_ids", "type": "text" },
+        { "name": "media_ids", "type": "text" },
+        { "name": "fold", "type": "int16" },
+        { "name": "kind", "type": "int16" },
+        { "name": "reward_cost", "type": "int16" },
+        { "name": "reward_state", "type": "int16" },
+        { "name": "identity_show", "type": "int" },
+        { "name": "identity_type", "type": "text" },
+        { "name": "identity_info", "type": "text" },
+        { "name": "exclusive_id_id", "type": "int16" },
+        { "name": "exclusive_id_info", "type": "text" },
+        { "name": "mention", "type": "text" },
+        { "name": "mailbox", "type": "int16" },
+        { "name": "image_size", "type": "text" },
+        { "name": "has_reward_good", "type": "int" },
+        { "name": "is_god_hole", "type": "int" },
+        { "name": "is_protect", "type": "int" },
+        { "name": "tread_num", "type": "int16" },
+        { "name": "praise_num", "type": "int16" },
+        { "name": "praise_num_show", "type": "int16" },
+        { "name": "fold_num", "type": "int16" },
+        { "name": "is_fold", "type": "int" },
+        { "name": "cannot_reply", "type": "int" }
+      ]
+    },
+    {
+      "id": "comments",
+      "label": "comments",
+      "sublabel": "迁移 1 · 评论表",
+      "tag": "评论与媒体",
+      "row": 0,
+      "col": 1,
+      "width": 272,
+      "sources": [
+        { "path": "internal/models/treehole.go", "line": 107, "end_line": 127 }
+      ],
+      "attributes": [
+        { "name": "cid", "type": "int32", "key": "pk" },
+        { "name": "pid", "type": "int32", "key": "fk", "references": "posts.pid" },
+        { "name": "quote_id", "type": "int32", "key": "fk", "references": "comments.cid" },
+        { "name": "text", "type": "text" },
+        { "name": "timestamp", "type": "int32" },
+        { "name": "name_tag", "type": "text" },
+        { "name": "anonymous", "type": "int" },
+        { "name": "is_lz", "type": "int" },
+        { "name": "hidden", "type": "int" },
+        { "name": "mention", "type": "text" },
+        { "name": "media_ids", "type": "text" },
+        { "name": "reward_good", "type": "int16" },
+        { "name": "identity_show", "type": "int" },
+        { "name": "identity_type", "type": "text" },
+        { "name": "identity_info", "type": "text" },
+        { "name": "exclusive_id_id", "type": "int16" },
+        { "name": "exclusive_id_info", "type": "text" }
+      ]
+    },
+    {
+      "id": "media",
+      "label": "media",
+      "sublabel": "迁移 2/4 · 内容寻址媒体",
+      "tag": "评论与媒体",
+      "row": 1,
+      "col": 1,
+      "width": 272,
+      "sources": [
+        { "path": "internal/models/library.go", "line": 175, "end_line": 194 }
+      ],
+      "attributes": [
+        { "name": "id", "type": "uint", "key": "pk" },
+        { "name": "remote_id", "type": "varchar(128)", "key": "uk" },
+        { "name": "remote_url", "type": "text" },
+        { "name": "content_hash", "type": "varchar(64)" },
+        { "name": "owner_type", "type": "varchar(16)", "key": "uk" },
+        { "name": "owner_id", "type": "int64", "key": "uk" },
+        { "name": "variant", "type": "varchar(16)", "key": "uk" },
+        { "name": "path", "type": "text" },
+        { "name": "mime_type", "type": "varchar(128)" },
+        { "name": "size", "type": "int64" },
+        { "name": "width", "type": "int" },
+        { "name": "height", "type": "int" },
+        { "name": "status", "type": "varchar(16)" },
+        { "name": "last_error", "type": "text" },
+        { "name": "created_at", "type": "datetime" },
+        { "name": "updated_at", "type": "datetime" }
+      ]
+    },
+    {
+      "id": "post_sources",
+      "label": "post_sources",
+      "sublabel": "迁移 2 · 多来源与上下文隔离",
+      "tag": "本地研究",
+      "row": 0,
+      "col": 2,
+      "width": 272,
+      "sources": [
+        { "path": "internal/models/library.go", "line": 57, "end_line": 64 }
+      ],
+      "attributes": [
+        { "name": "pid", "type": "int32", "key": ["pk", "fk"], "references": "posts.pid" },
+        { "name": "source", "type": "varchar(32)", "key": "pk" },
+        { "name": "source_ref", "type": "varchar(128)", "key": "pk" },
+        { "name": "context_only", "type": "bool" },
+        { "name": "first_seen_at", "type": "datetime" },
+        { "name": "last_seen_at", "type": "datetime" }
+      ]
+    },
+    {
+      "id": "local_tags",
+      "label": "local_tags",
+      "sublabel": "迁移 2 · 本地标签",
+      "tag": "本地研究",
+      "row": 1,
+      "col": 2,
+      "width": 272,
+      "sources": [
+        { "path": "internal/models/library.go", "line": 110, "end_line": 116 }
+      ],
+      "attributes": [
+        { "name": "id", "type": "uint", "key": "pk" },
+        { "name": "name", "type": "varchar(128)", "key": "uk" },
+        { "name": "color", "type": "varchar(32)" },
+        { "name": "created_at", "type": "datetime" },
+        { "name": "updated_at", "type": "datetime" }
+      ]
+    },
+    {
+      "id": "post_tags",
+      "label": "post_tags",
+      "sublabel": "迁移 2 · 帖子标签关联",
+      "tag": "本地研究",
+      "row": 2,
+      "col": 2,
+      "width": 272,
+      "sources": [
+        { "path": "internal/models/library.go", "line": 118, "end_line": 122 }
+      ],
+      "attributes": [
+        { "name": "pid", "type": "int32", "key": ["pk", "fk"], "references": "posts.pid" },
+        { "name": "tag_id", "type": "uint", "key": ["pk", "fk"], "references": "local_tags.id" },
+        { "name": "created_at", "type": "datetime" }
+      ]
+    },
+    {
+      "id": "research_projects",
+      "label": "research_projects",
+      "sublabel": "迁移 12 · 研究项目",
+      "tag": "本地研究",
+      "row": 3,
+      "col": 2,
+      "width": 272,
+      "sources": [
+        { "path": "internal/models/library.go", "line": 127, "end_line": 135 }
+      ],
+      "attributes": [
+        { "name": "id", "type": "uint", "key": "pk" },
+        { "name": "name", "type": "varchar(160)" },
+        { "name": "description", "type": "text" },
+        { "name": "color", "type": "varchar(32)" },
+        { "name": "created_at", "type": "datetime" },
+        { "name": "updated_at", "type": "datetime" }
+      ]
+    },
+    {
+      "id": "project_posts",
+      "label": "project_posts",
+      "sublabel": "迁移 12 · 项目帖子关联",
+      "tag": "本地研究",
+      "row": 4,
+      "col": 2,
+      "width": 272,
+      "sources": [
+        { "path": "internal/models/library.go", "line": 137, "end_line": 141 }
+      ],
+      "attributes": [
+        { "name": "project_id", "type": "uint", "key": ["pk", "fk"], "references": "research_projects.id" },
+        { "name": "pid", "type": "int32", "key": ["pk", "fk"], "references": "posts.pid" },
+        { "name": "created_at", "type": "datetime" }
+      ]
+    },
+    {
+      "id": "jobs",
+      "label": "jobs",
+      "sublabel": "迁移 2 · 持久任务主表",
+      "tag": "任务与更新",
+      "row": 0,
+      "col": 3,
+      "width": 272,
+      "sources": [
+        { "path": "internal/models/library.go", "line": 334, "end_line": 349 }
+      ],
+      "attributes": [
+        { "name": "id", "type": "varchar(64)", "key": "pk" },
+        { "name": "type", "type": "varchar(32)" },
+        { "name": "status", "type": "varchar(16)" },
+        { "name": "payload_json", "type": "text" },
+        { "name": "checkpoint_json", "type": "text" },
+        { "name": "completed_items", "type": "int" },
+        { "name": "failed_items", "type": "int" },
+        { "name": "total_items", "type": "int" },
+        { "name": "attempts", "type": "int" },
+        { "name": "error", "type": "text" },
+        { "name": "started_at", "type": "datetime" },
+        { "name": "finished_at", "type": "datetime" },
+        { "name": "created_at", "type": "datetime" },
+        { "name": "updated_at", "type": "datetime" }
+      ]
+    },
+    {
+      "id": "job_items",
+      "label": "job_items",
+      "sublabel": "迁移 2 · 任务子项进度",
+      "tag": "任务与更新",
+      "row": 1,
+      "col": 3,
+      "width": 272,
+      "sources": [
+        { "path": "internal/models/library.go", "line": 351, "end_line": 359 }
+      ],
+      "attributes": [
+        { "name": "job_id", "type": "varchar(64)", "key": ["pk", "fk"], "references": "jobs.id" },
+        { "name": "item_key", "type": "varchar(128)", "key": "pk" },
+        { "name": "status", "type": "varchar(16)" },
+        { "name": "attempts", "type": "int" },
+        { "name": "checkpoint", "type": "text" },
+        { "name": "error", "type": "text" },
+        { "name": "updated_at", "type": "datetime" }
+      ]
+    },
+    {
+      "id": "post_update_schedules",
+      "label": "post_update_schedules",
+      "sublabel": "迁移 14 · 关注洞调度",
+      "tag": "任务与更新",
+      "row": 2,
+      "col": 3,
+      "width": 272,
+      "sources": [
+        { "path": "internal/models/post_updates.go", "line": 3, "end_line": 6 }
+      ],
+      "attributes": [
+        { "name": "account", "type": "varchar(64)", "key": "pk" },
+        { "name": "state", "type": "text" }
+      ]
+    },
+    {
+      "id": "post_availability",
+      "label": "post_availability",
+      "sublabel": "迁移 13 · Observer 状态",
+      "tag": "Observer与AI",
+      "row": 0,
+      "col": 4,
+      "width": 288,
+      "sources": [
+        { "path": "internal/models/library.go", "line": 94, "end_line": 108 }
+      ],
+      "attributes": [
+        { "name": "pid", "type": "int32", "key": ["pk", "fk"], "references": "posts.pid" },
+        { "name": "state", "type": "varchar(40)" },
+        { "name": "observed_at", "type": "datetime" },
+        { "name": "first_unavailable_at", "type": "datetime" },
+        { "name": "last_unavailable_at", "type": "datetime" },
+        { "name": "restored_at", "type": "datetime" },
+        { "name": "observer_id", "type": "varchar(64)" },
+        { "name": "remote_instance_id", "type": "varchar(128)" },
+        { "name": "completeness", "type": "varchar(32)" },
+        { "name": "snapshot_id", "type": "varchar(128)" },
+        { "name": "updated_at", "type": "datetime" }
+      ]
+    },
+    {
+      "id": "ai_sessions",
+      "label": "ai_sessions",
+      "sublabel": "迁移 2/5/8 · AI 会话",
+      "tag": "Observer与AI",
+      "row": 1,
+      "col": 4,
+      "width": 288,
+      "sources": [
+        { "path": "internal/models/library.go", "line": 210, "end_line": 221 }
+      ],
+      "attributes": [
+        { "name": "id", "type": "varchar(64)", "key": "pk" },
+        { "name": "title", "type": "text" },
+        { "name": "mode", "type": "varchar(32)" },
+        { "name": "provider_id", "type": "varchar(64)" },
+        { "name": "provider", "type": "varchar(128)" },
+        { "name": "model", "type": "varchar(128)" },
+        { "name": "scope_json", "type": "text" },
+        { "name": "created_at", "type": "datetime" },
+        { "name": "updated_at", "type": "datetime" }
+      ]
+    },
+    {
+      "id": "ai_messages",
+      "label": "ai_messages",
+      "sublabel": "迁移 2/8/9/11 · 问答与证据",
+      "tag": "Observer与AI",
+      "row": 2,
+      "col": 4,
+      "width": 288,
+      "sources": [
+        { "path": "internal/models/library.go", "line": 237, "end_line": 251 }
+      ],
+      "attributes": [
+        { "name": "id", "type": "varchar(64)", "key": "pk" },
+        { "name": "session_id", "type": "varchar(64)", "key": "fk", "references": "ai_sessions.id" },
+        { "name": "run_id", "type": "varchar(64)" },
+        { "name": "ordinal", "type": "int64" },
+        { "name": "role", "type": "varchar(16)" },
+        { "name": "content", "type": "text" },
+        { "name": "provider", "type": "varchar(128)" },
+        { "name": "model", "type": "varchar(128)" },
+        { "name": "mode", "type": "varchar(32)" },
+        { "name": "trace_json", "type": "text" },
+        { "name": "evidence_json", "type": "text" },
+        { "name": "created_at", "type": "datetime" }
+      ]
+    }
+  ],
+  "relationships": [
+    { "id": "r-comments-posts", "from": "comments", "to": "posts", "label": "所属帖子", "fromCardinality": "many", "toCardinality": "one" },
+    { "id": "r-sources-posts", "from": "post_sources", "to": "posts", "label": "来源记录", "fromCardinality": "many", "toCardinality": "one" },
+    { "id": "r-posttags-posts", "from": "post_tags", "to": "posts", "label": "打标", "fromCardinality": "many", "toCardinality": "one" },
+    { "id": "r-posttags-tags", "from": "post_tags", "to": "local_tags", "label": "标签", "fromCardinality": "many", "toCardinality": "one" },
+    { "id": "r-projposts-proj", "from": "project_posts", "to": "research_projects", "label": "归属项目", "fromCardinality": "many", "toCardinality": "one" },
+    { "id": "r-projposts-posts", "from": "project_posts", "to": "posts", "label": "收录帖子", "fromCardinality": "many", "toCardinality": "one" },
+    { "id": "r-jobitems-jobs", "from": "job_items", "to": "jobs", "label": "子项", "fromCardinality": "many", "toCardinality": "one" },
+    { "id": "r-avail-posts", "from": "post_availability", "to": "posts", "label": "可用性", "fromCardinality": "one", "fromOptional": true, "toCardinality": "one", "identifying": false, "variant": "dashed" },
+    { "id": "r-aimsg-session", "from": "ai_messages", "to": "ai_sessions", "label": "会话消息", "fromCardinality": "many", "toCardinality": "one" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "14 次增量迁移与 FTS5",
+      "items": [
+        "本图展示 14 张核心业务表；完整库还包含 notes、references、job_events、observer_sync_states、ai_runs/ai_queries/ai_sources 等辅助表",
+        "迁移 3 在 SQLite + FTS5 环境下建 posts_fts / comments_fts (trigram) 与 6 个同步触发器",
+        "post_sources.context_only=true 隔离仅作引用背景保存的帖子"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "隔离与幂等约束",
+      "items": [
+        "local_tags / research_projects / notes 与远端字段隔离，重复同步不丢失",
+        "post_availability 独立于 posts，保持 Archive v2 中立格式可移植",
+        "post_update_schedules 按账号哈希主键存储，通过 CAS 防止旧轮次覆写新设置"
+      ]
+    }
+  ]
+}

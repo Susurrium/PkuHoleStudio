@@ -1,14 +1,10 @@
-# PKU Treehole API field notes
+# 上游树洞接口字段笔记
 
-This document records the upstream endpoints and response fields used by
-PkuHoleStudio. It is not an official API specification.
+本文记录 PkuHoleStudio 客户端实际调用的北大树洞上游端点与典型响应结构，**并非官方 API 规范**，也不是 Studio 自身的 `/api/v1` 接口文档（Studio 接口请查阅 [Studio HTTP API v1 参考](api-v1.md)）。
 
-> All IDs, names, courses, teachers, timestamps, messages and academic records
-> below are fictional examples. Never commit cookies, tokens, passwords,
-> verification codes, archives, database files, real messages, schedules or
-> grades.
+> **隐私与安全约束**：以下所有 ID、姓名、课程、教师、时间戳、消息与成绩样例均为**完全虚构的示例**。严禁在仓库或文档中提交真实 Cookie、Token、密码、验证码、归档、数据库文件、真实树洞正文、真实课表或真实成绩。
 
-## Messages
+## 1. 消息通知
 
 ```text
 GET  https://treehole.pku.edu.cn/chapi/api/v3/message/un_read?message_type=int_msg
@@ -19,7 +15,7 @@ POST https://treehole.pku.edu.cn/chapi/api/v3/message/setIntMsgReadByID
 POST https://treehole.pku.edu.cn/chapi/api/v3/message/set_read
 ```
 
-Example request bodies:
+请求体示例：
 
 ```json
 {"id": 9000001}
@@ -29,7 +25,7 @@ Example request bodies:
 {"message_type": "sys_msg"}
 ```
 
-## Posts and comments
+## 2. 帖子与评论
 
 ```text
 GET  https://treehole.pku.edu.cn/chapi/api/v3/hole/list_comments
@@ -43,18 +39,18 @@ POST https://treehole.pku.edu.cn/chapi/api/v3/hole/post
 POST https://treehole.pku.edu.cn/chapi/api/v3/comment/post
 ```
 
-Common list parameters:
+常用查询参数：
 
-- `pid`: post ID.
-- `page` and `limit`: page number and page size.
-- `comment_limit`: number of comments returned with each post.
-- `keyword`: search text.
-- `label`: upstream tag ID.
-- `is_follow`: followed-post filter.
-- `kind`: `0` for a regular post and `1` for a reward post.
-- `sort`: comment ordering.
+- `pid`：帖子 ID。
+- `page`、`limit`：页码与每页数量。
+- `comment_limit`：随帖子一并返回的评论预览条数。
+- `keyword`：关键词搜索文本。
+- `label`：上游标签 ID。
+- `is_follow`：关注列表筛选标志。
+- `kind`：`0` 表示普通洞，`1` 表示悬赏洞。
+- `sort`：评论排序方式。
 
-Fictional post response shape:
+虚构帖子响应结构：
 
 ```json
 {
@@ -75,16 +71,14 @@ Fictional post response shape:
 }
 ```
 
-Field notes:
+关键字段说明：
 
-- `likenum` is the follow count; `praise_num` is the praise count.
-- `is_follow` and `is_praise` describe the current account's state.
-- `tag` and `label` are not interchangeable; current clients use `label` and
-  the tag information collections.
-- Several information fields may be an empty array or an object when present,
-  so decoders must tolerate both shapes.
+- **`likenum` 是关注数，`praise_num` 是点赞数**，前端与本地查询不可混淆。
+- `is_follow` 与 `is_praise` 反映当前登录账号的交互状态。
+- `tag` 与 `label` 不可互换；现行客户端使用 `label` 及标签集合字段。
+- `tags_info`、`identity_info`、`quote`、`image_size` 等字段在不同响应中可能表现为**空数组或对象**，解码器必须同时容忍两种形态。
 
-Fictional comment response shape:
+虚构评论响应结构：
 
 ```json
 {
@@ -100,7 +94,7 @@ Fictional comment response shape:
 }
 ```
 
-## Media and tags
+## 3. 媒体与标签树
 
 ```text
 GET  https://treehole.pku.edu.cn/chapi/api/v3/media/getThumbnail
@@ -109,16 +103,15 @@ POST https://treehole.pku.edu.cn/chapi/api/v3/media/uploadImage
 GET  https://treehole.pku.edu.cn/chapi/api/v3/tags/tree
 ```
 
-Media upload uses a multipart form. Do not place real upload responses or
-storage paths in this repository.
+图片上传采用 multipart 表单。切勿在仓库或文档中记录真实上传返回或存储路径。
 
-## Course schedule
+## 4. 课表
 
 ```text
 GET https://treehole.pku.edu.cn/chapi/api/course/table
 ```
 
-Fictional response shape:
+虚构响应结构：
 
 ```json
 {
@@ -142,13 +135,13 @@ Fictional response shape:
 }
 ```
 
-## Scores
+## 5. 成绩
 
 ```text
 GET https://treehole.pku.edu.cn/chapi/api/course/score_v2
 ```
 
-Fictional response shape:
+虚构响应结构：
 
 ```json
 {

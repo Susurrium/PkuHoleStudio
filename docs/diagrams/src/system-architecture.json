@@ -1,0 +1,244 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "PkuHoleStudio 系统全景架构",
+    "locale": "zh-CN",
+    "output": "docs/diagrams/system-architecture.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/Susurrium/PkuHoleStudio.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "6ef79f8f7987137d896c160b1a99aebb42e7210f"
+    },
+    "views": [
+      {
+        "id": "local-core",
+        "label": "本地入口与组合根",
+        "focus": ["web_spa", "tui_cli", "http_server", "app_root", "sqlite_db", "data_dir"],
+        "note": "Web、TUI 与 CLI 共用 internal/app 组合根与本地数据目录。"
+      },
+      {
+        "id": "upstream-control",
+        "label": "树洞访问与流控",
+        "focus": ["app_root", "job_engine", "treehole_client", "pku_treehole"],
+        "note": "全部上游树洞请求统一经由串行流控层发出。"
+      },
+      {
+        "id": "optional-integrations",
+        "label": "可选外部集成",
+        "focus": ["http_server", "app_root", "toolkit_ext", "observer_ext", "ai_ext"],
+        "note": "Observer、AI 与 Toolkit Bridge 均默认可选且严格隔离。"
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "web_spa",
+      "type": "frontend",
+      "label": "Web SPA 客户端",
+      "sublabel": "studio / classic / github",
+      "tag": "React 19 嵌入",
+      "pos": [40, 40],
+      "size": [170, 68],
+      "sources": [
+        { "path": "web/src/presets/registry.tsx", "line": 30, "end_line": 52 },
+        { "path": "server/spa.go", "line": 17, "end_line": 52 }
+      ]
+    },
+    {
+      "id": "tui_cli",
+      "type": "frontend",
+      "label": "TUI 与 CLI 入口",
+      "sublabel": "tui / crawler / server",
+      "tag": "DisableJobs",
+      "pos": [40, 260],
+      "size": [170, 68],
+      "sources": [
+        { "path": "cmd/root.go", "line": 38, "end_line": 158 },
+        { "path": "cmd/crawler.go", "line": 11, "end_line": 90 }
+      ]
+    },
+    {
+      "id": "toolkit_ext",
+      "type": "external",
+      "label": "Toolkit 浏览器端",
+      "sublabel": "可选归档发送端",
+      "tag": "P-256 信任",
+      "pos": [40, 150],
+      "size": [170, 68],
+      "sources": [
+        { "path": "server/bridge_trust.go", "line": 38, "end_line": 98 }
+      ]
+    },
+    {
+      "id": "http_server",
+      "type": "security",
+      "label": "Gin HTTP 与桥接层",
+      "sublabel": "/api/v1 · SPA · Bridge",
+      "tag": "仅回环默认",
+      "pos": [340, 60],
+      "size": [175, 68],
+      "sources": [
+        { "path": "server/router.go", "line": 38, "end_line": 90 },
+        { "path": "cmd/web.go", "line": 35, "end_line": 83 },
+        { "path": "cmd/server.go", "line": 44, "end_line": 93 }
+      ]
+    },
+    {
+      "id": "app_root",
+      "type": "backend",
+      "label": "App 组合根与领域服务",
+      "sublabel": "Post · AI · Archive · Obs",
+      "tag": "15 个服务",
+      "pos": [340, 220],
+      "size": [175, 68],
+      "sources": [
+        { "path": "internal/app/app.go", "line": 55, "end_line": 205 }
+      ]
+    },
+    {
+      "id": "job_engine",
+      "type": "messagebus",
+      "label": "持久任务与持续更新",
+      "sublabel": "15 类任务 · SSE · 关注调度",
+      "tag": "检查点恢复",
+      "pos": [640, 60],
+      "size": [180, 68],
+      "sources": [
+        { "path": "internal/jobs/manager.go", "line": 37, "end_line": 149 },
+        { "path": "internal/service/post_updates.go", "line": 85, "end_line": 160 }
+      ]
+    },
+    {
+      "id": "treehole_client",
+      "type": "security",
+      "label": "树洞客户端与流控",
+      "sublabel": "IAAA 2FA · 串行 1s 退避",
+      "tag": "单槽互斥",
+      "pos": [640, 220],
+      "size": [180, 68],
+      "sources": [
+        { "path": "internal/client/auth_flow.go", "line": 47, "end_line": 160 },
+        { "path": "internal/client/request_control.go", "line": 91, "end_line": 171 }
+      ]
+    },
+    {
+      "id": "sqlite_db",
+      "type": "database",
+      "label": "SQLite WAL + FTS5",
+      "sublabel": "14 次迁移 · trigram 检索",
+      "tag": "单连接池",
+      "pos": [340, 410],
+      "size": [175, 68],
+      "sources": [
+        { "path": "internal/db/db.go", "line": 82, "end_line": 120 },
+        { "path": "internal/db/migrations.go", "line": 43, "end_line": 189 },
+        { "path": "internal/db/fts.go", "line": 26, "end_line": 64 }
+      ]
+    },
+    {
+      "id": "data_dir",
+      "type": "database",
+      "label": "data/ 本机资料目录",
+      "sublabel": "配置 · 会话 · 媒体 · 暂存",
+      "tag": "--data-dir",
+      "pos": [640, 410],
+      "size": [180, 68],
+      "sources": [
+        { "path": "internal/config/config.go", "line": 104, "end_line": 196 }
+      ]
+    },
+    {
+      "id": "pku_treehole",
+      "type": "external",
+      "label": "IAAA 与北大树洞 v3",
+      "sublabel": "登录 · 帖评 · 媒体 · 校园",
+      "pos": [970, 220],
+      "size": [175, 68],
+      "sources": [
+        { "path": "internal/client/treehole.go", "line": 165, "end_line": 280 }
+      ]
+    },
+    {
+      "id": "observer_ext",
+      "type": "cloud",
+      "label": "自托管 Observer",
+      "sublabel": "24h 热榜 · 删帖快照",
+      "tag": "仅 HTTPS",
+      "pos": [970, 60],
+      "size": [175, 68],
+      "sources": [
+        { "path": "internal/service/observer.go", "line": 58, "end_line": 142 }
+      ]
+    },
+    {
+      "id": "ai_ext",
+      "type": "cloud",
+      "label": "OpenAI 兼容 AI",
+      "sublabel": "多 Provider · 默认关闭",
+      "tag": "按需开启",
+      "pos": [970, 410],
+      "size": [175, 68],
+      "sources": [
+        { "path": "internal/ai/service.go", "line": 61, "end_line": 100 }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "本机单二进制进程（localhost / --data-dir）",
+      "wraps": ["http_server", "app_root", "job_engine", "treehole_client", "sqlite_db", "data_dir"]
+    },
+    {
+      "kind": "security-group",
+      "label": "HTTP 网关、业务与流控核心",
+      "wraps": ["http_server", "app_root", "job_engine", "treehole_client"]
+    }
+  ],
+  "connections": [
+    { "id": "web-to-http", "from": "web_spa", "to": "http_server", "label": "同源 /api/v1", "variant": "emphasis" },
+    { "id": "http-to-app", "from": "http_server", "to": "app_root", "label": "调用服务", "variant": "emphasis" },
+    { "id": "tui-to-app", "from": "tui_cli", "to": "app_root", "label": "进程内复用", "variant": "default" },
+    { "id": "toolkit-to-http", "from": "toolkit_ext", "to": "http_server", "label": "签名票据", "variant": "security", "fromSide": "right", "toSide": "left" },
+    { "id": "app-to-jobs", "from": "app_root", "to": "job_engine", "label": "派发/SSE", "variant": "dashed" },
+    { "id": "app-to-client", "from": "app_root", "to": "treehole_client", "label": "在线读写", "variant": "emphasis" },
+    { "id": "jobs-to-client", "from": "job_engine", "to": "treehole_client", "label": "有界同步", "variant": "default" },
+    { "id": "app-to-db", "from": "app_root", "to": "sqlite_db", "label": "GORM/FTS5", "variant": "emphasis" },
+    { "id": "client-to-data", "from": "treehole_client", "to": "data_dir", "label": "会话/媒体", "variant": "default" },
+    { "id": "client-to-pku", "from": "treehole_client", "to": "pku_treehole", "label": "串行 HTTPS", "variant": "security" },
+    { "id": "jobs-to-obs", "from": "job_engine", "to": "observer_ext", "label": "热榜/事件", "variant": "dashed" },
+    { "id": "data-to-ai", "from": "data_dir", "to": "ai_ext", "label": "证据摘录", "variant": "dashed" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "单二进制多入口",
+      "items": [
+        "无参数默认启动 web 回环服务并嵌入 React 19 SPA",
+        "tui 与 crawler 共用 internal/app，但 tui 禁用持久任务竞争",
+        "server 仅在显式 --allow-remote + ≥24 字符 Token 时允许非回环监听"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "本地与流量安全边界",
+      "items": [
+        "在线浏览不自动落盘，只有显式保存或确认导入才写入 SQLite",
+        "全部上游树洞请求走 controlledTransport：单槽串行至 Body.Close + ≥1s 间隔",
+        "Observer 强制 HTTPS 同源；Toolkit 归档必须预检并由本机确认"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "持久化与可选扩展",
+      "items": [
+        "SQLite 启用 WAL、单连接池与 FTS5 trigram 全文检索",
+        "15 类持久化任务支持检查点恢复与 Last-Event-ID SSE 补发",
+        "AI 研究默认关闭，仅将命中证据摘录发往所选 OpenAI 兼容服务"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,179 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "Observer 热榜降级与删除事件数据流",
+    "locale": "zh-CN",
+    "output": "docs/diagrams/observer-hot-and-sync-dataflow.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/Susurrium/PkuHoleStudio.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "6ef79f8f7987137d896c160b1a99aebb42e7210f"
+    }
+  },
+  "stages": [
+    { "label": "远端数据源" },
+    { "label": "接入与校验" },
+    { "label": "新鲜度与仲裁" },
+    { "label": "本机存储" },
+    { "label": "工作区消费" }
+  ],
+  "nodes": [
+    {
+      "id": "obs_remote",
+      "type": "cloud",
+      "label": "自托管 Observer",
+      "sublabel": "HTTPS 热榜/删帖",
+      "stage": 0,
+      "row": 0,
+      "tag": "Bearer Token",
+      "sources": [
+        { "path": "internal/service/observer.go", "line": 58, "end_line": 109 }
+      ]
+    },
+    {
+      "id": "live_treehole",
+      "type": "external",
+      "label": "在线树洞时间线",
+      "sublabel": "最新 100 贴",
+      "stage": 0,
+      "row": 2,
+      "tag": "兜底数据源",
+      "sources": [
+        { "path": "internal/service/dashboard.go", "line": 131, "end_line": 141 }
+      ]
+    },
+    {
+      "id": "obs_client",
+      "type": "security",
+      "label": "ObserverClient",
+      "sublabel": "仅 HTTPS 同源",
+      "stage": 1,
+      "row": 0,
+      "tag": "禁跨源跳转",
+      "sources": [
+        { "path": "internal/service/observer.go", "line": 82, "end_line": 142 }
+      ]
+    },
+    {
+      "id": "obs_sync",
+      "type": "backend",
+      "label": "游标增量同步",
+      "sublabel": "实例 ID 变化重放",
+      "stage": 1,
+      "row": 1,
+      "tag": "幂等收据",
+      "sources": [
+        { "path": "internal/service/observer.go", "line": 677, "end_line": 750 }
+      ]
+    },
+    {
+      "id": "hot_gate",
+      "type": "backend",
+      "label": "HotPosts 仲裁",
+      "sublabel": "30m 延迟 · 24h 过期",
+      "stage": 2,
+      "row": 0,
+      "tag": "护可信缓存",
+      "sources": [
+        { "path": "internal/service/dashboard.go", "line": 78, "end_line": 167 }
+      ]
+    },
+    {
+      "id": "approx_rank",
+      "type": "backend",
+      "label": "近似热榜计算",
+      "sublabel": "engagement-v2",
+      "stage": 2,
+      "row": 2,
+      "tag": "24h 过滤",
+      "sources": [
+        { "path": "internal/service/dashboard.go", "line": 169, "end_line": 210 }
+      ]
+    },
+    {
+      "id": "hot_cache",
+      "type": "database",
+      "label": "内存可信缓存",
+      "sublabel": "observer_cache",
+      "stage": 3,
+      "row": 0,
+      "tag": "空结果不覆写",
+      "sources": [
+        { "path": "internal/service/dashboard.go", "line": 92, "end_line": 124 }
+      ]
+    },
+    {
+      "id": "local_db",
+      "type": "database",
+      "label": "SQLite 可用性表",
+      "sublabel": "availability / receipts",
+      "stage": 3,
+      "row": 1,
+      "tag": "按需保存",
+      "sources": [
+        { "path": "internal/models/library.go", "line": 69, "end_line": 108 },
+        { "path": "internal/service/observer.go", "line": 979, "end_line": 1020 }
+      ]
+    },
+    {
+      "id": "hot_ui",
+      "type": "frontend",
+      "label": "24h 热榜视图",
+      "sublabel": "来源/扫描时间",
+      "stage": 4,
+      "row": 0,
+      "tag": "Top 10",
+      "sources": [
+        { "path": "server/api_v1.go", "line": 74, "end_line": 75 }
+      ]
+    },
+    {
+      "id": "removed_ui",
+      "type": "frontend",
+      "label": "最近删除与导出",
+      "sublabel": "直读快照/导出前同步",
+      "stage": 4,
+      "row": 1,
+      "tag": "显式落盘",
+      "sources": [
+        { "path": "server/api_v1.go", "line": 128, "end_line": 135 },
+        { "path": "internal/service/observer.go", "line": 910, "end_line": 960 }
+      ]
+    }
+  ],
+  "flows": [
+    { "id": "f1", "from": "obs_remote", "to": "obs_client", "label": "HTTPS JSON", "variant": "security" },
+    { "id": "f2", "from": "obs_client", "to": "hot_gate", "label": "热榜快照", "variant": "emphasis" },
+    { "id": "f3", "from": "obs_client", "to": "obs_sync", "label": "事件/删除页", "variant": "dashed" },
+    { "id": "f4", "from": "hot_gate", "to": "hot_cache", "label": "刷新缓存", "variant": "emphasis" },
+    { "id": "f5", "from": "hot_cache", "to": "hot_ui", "label": "有效榜单", "variant": "emphasis" },
+    { "id": "f6", "from": "live_treehole", "to": "approx_rank", "label": "最新 100 贴", "variant": "default" },
+    { "id": "f7", "from": "approx_rank", "to": "hot_ui", "label": "超时降级榜", "variant": "dashed" },
+    { "id": "f8", "from": "obs_sync", "to": "local_db", "label": "收据与状态", "variant": "default" },
+    { "id": "f9", "from": "local_db", "to": "removed_ui", "label": "本地回退/导出", "variant": "default" },
+    { "id": "f10", "from": "obs_sync", "to": "removed_ui", "label": "直读快照", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "热榜分级降级规则",
+      "items": [
+        "距上次完整扫描 ≤30m 直接采用并更新缓存；30m–24h 标 stale 仍沿用",
+        "覆盖失败的空结果绝不覆盖现有可信缓存，断连优先返回有效期内 observer_cache",
+        "超 24h、缺扫描时间或窗口过滤为空时，自动切换为在线 100 贴近似热榜"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "最近删除与导出前同步",
+      "items": [
+        "最近删除默认直读 Observer 快照，仅在点击“保存到本地”时落库",
+        "实例 ID 变化自动从游标 0 重放并用 observer_event_receipts 幂等去重",
+        "开启导出前同步且远端失败时，必须重试或由用户显式确认使用本地数据"
+      ]
+    }
+  ]
+}

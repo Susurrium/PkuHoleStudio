@@ -1,0 +1,191 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Archive v2.1 与 Toolkit 设备信任桥接时序",
+    "locale": "zh-CN",
+    "output": "docs/diagrams/archive-and-toolkit-bridge.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/Susurrium/PkuHoleStudio.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "6ef79f8f7987137d896c160b1a99aebb42e7210f"
+    }
+  },
+  "participants": [
+    {
+      "id": "toolkit",
+      "type": "external",
+      "label": "Toolkit 发送端",
+      "sublabel": "P-256 私钥签名",
+      "sources": [
+        { "path": "server/router.go", "line": 79, "end_line": 90 }
+      ]
+    },
+    {
+      "id": "bridge",
+      "type": "security",
+      "label": "BridgeManager",
+      "sublabel": "信任/挑战/票据",
+      "sources": [
+        { "path": "server/bridge_trust.go", "line": 114, "end_line": 230 },
+        { "path": "server/bridge.go", "line": 89, "end_line": 150 }
+      ]
+    },
+    {
+      "id": "studio_ui",
+      "type": "frontend",
+      "label": "Studio 本机界面",
+      "sublabel": "核对码与导入确认",
+      "sources": [
+        { "path": "server/api_v1.go", "line": 170, "end_line": 184 }
+      ]
+    },
+    {
+      "id": "archive_eng",
+      "type": "backend",
+      "label": "Archive 预检与导入",
+      "sublabel": "Contract v2.1.0",
+      "sources": [
+        { "path": "internal/archive/contract.go", "line": 11, "end_line": 100 },
+        { "path": "internal/archive/importer.go", "line": 34, "end_line": 120 }
+      ]
+    },
+    {
+      "id": "sqlite",
+      "type": "database",
+      "label": "暂存与 SQLite",
+      "sublabel": "staging(0700) + 事务",
+      "sources": [
+        { "path": "internal/archive/importer.go", "line": 95, "end_line": 120 }
+      ]
+    }
+  ],
+  "segments": [
+    { "from": 152, "to": 356, "label": "阶段一：首次设备公钥信任注册（仅存 P-256 公钥）" },
+    { "from": 368, "to": 640, "label": "阶段二：签名换取上传票据、受控暂存与预检" },
+    { "from": 652, "to": 830, "label": "阶段三：本机显式确认与事务入库" }
+  ],
+  "messages": [
+    {
+      "id": "b1",
+      "from": "toolkit",
+      "to": "bridge",
+      "y": 176,
+      "label": "POST /bridge/device-requests",
+      "variant": "security",
+      "note": "携带设备名与 P-256 SPKI 公钥，生成 6 位核对码（10m 有效）"
+    },
+    {
+      "id": "b2",
+      "from": "studio_ui",
+      "to": "bridge",
+      "y": 248,
+      "label": "核对 6 位码并批准注册",
+      "variant": "emphasis",
+      "note": "公钥写入 data/bridge-devices.json，随时可撤销"
+    },
+    {
+      "id": "b3",
+      "from": "bridge",
+      "to": "toolkit",
+      "y": 322,
+      "label": "返回 device_id 与 instance_id",
+      "variant": "return"
+    },
+    {
+      "id": "b4",
+      "from": "toolkit",
+      "to": "bridge",
+      "y": 392,
+      "label": "POST /bridge/challenges",
+      "variant": "default"
+    },
+    {
+      "id": "b5",
+      "from": "bridge",
+      "to": "toolkit",
+      "y": 432,
+      "label": "签发一次性 challenge (5m)",
+      "variant": "return"
+    },
+    {
+      "id": "b6",
+      "from": "toolkit",
+      "to": "bridge",
+      "y": 472,
+      "label": "POST /bridge/transfers (P-256 签名)",
+      "variant": "security",
+      "note": "绑定 challenge + 文件名 + 大小 + SHA-256，换取一次性上传票据"
+    },
+    {
+      "id": "b7",
+      "from": "toolkit",
+      "to": "bridge",
+      "y": 544,
+      "label": "上传 .treehole.zip 至受控暂存",
+      "variant": "emphasis"
+    },
+    {
+      "id": "b8",
+      "from": "bridge",
+      "to": "archive_eng",
+      "y": 584,
+      "label": "校验 SHA-256 并运行 Preflight",
+      "variant": "security",
+      "note": "校验体积/ZIP 路径/CRC/必需扩展并查重"
+    },
+    {
+      "id": "b9",
+      "from": "studio_ui",
+      "to": "bridge",
+      "y": 676,
+      "label": "展示预检报告 -> 用户点击确认",
+      "variant": "emphasis",
+      "note": "未经本机显式确认绝不入库"
+    },
+    {
+      "id": "b10",
+      "from": "bridge",
+      "to": "archive_eng",
+      "y": 748,
+      "label": "创建 import_archive 持久任务",
+      "variant": "dashed"
+    },
+    {
+      "id": "b11",
+      "from": "archive_eng",
+      "to": "sqlite",
+      "y": 792,
+      "label": "单事务合并帖子/评论/媒体/标签笔记",
+      "variant": "emphasis"
+    }
+  ],
+  "activations": [
+    { "participant": "bridge", "from": 174, "to": 328, "type": "security" },
+    { "participant": "bridge", "from": 390, "to": 592, "type": "security" },
+    { "participant": "archive_eng", "from": 582, "to": 638, "type": "backend" },
+    { "participant": "archive_eng", "from": 746, "to": 808, "type": "backend" }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "零隐式写入安全边界",
+      "items": [
+        "CORS 默认仅放行回环来源；Bridge v2 通过自定义协议头与签名验权",
+        "文件只能写入 data/imports/staging (0700)，导入处理器拒绝其他路径",
+        "本地标签与笔记采用合并且不覆盖策略，保护已有整理成果"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Archive Contract v2.1.0 兼容",
+      "items": [
+        "/api/v1/capabilities 声明支持版本、ZIP 方式、扩展清单与大小上限",
+        "写入统一采用 ZIP STORE，读取兼容 STORE/DEFLATE 及旧版 JSON",
+        "同时保留一次性接收码配对模式（等待 15m / 确认窗口 30m）"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,199 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "双阶段登录与串行请求控制时序",
+    "locale": "zh-CN",
+    "output": "docs/diagrams/auth-and-traffic-control.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/Susurrium/PkuHoleStudio.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "6ef79f8f7987137d896c160b1a99aebb42e7210f"
+    }
+  },
+  "participants": [
+    {
+      "id": "ui",
+      "type": "frontend",
+      "label": "Web / TUI",
+      "sublabel": "本机交互端",
+      "sources": [
+        { "path": "server/api_v1.go", "line": 87, "end_line": 93 }
+      ]
+    },
+    {
+      "id": "auth",
+      "type": "backend",
+      "label": "AuthFlow",
+      "sublabel": "会话引导",
+      "sources": [
+        { "path": "internal/client/auth_flow.go", "line": 47, "end_line": 174 }
+      ]
+    },
+    {
+      "id": "ctrl",
+      "type": "security",
+      "label": "controlledTransport",
+      "sublabel": "单槽/间隔/退避",
+      "sources": [
+        { "path": "internal/client/request_control.go", "line": 91, "end_line": 191 }
+      ]
+    },
+    {
+      "id": "iaaa",
+      "type": "external",
+      "label": "PKU IAAA",
+      "sublabel": "统一身份认证",
+      "sources": [
+        { "path": "internal/client/treehole.go", "line": 165, "end_line": 265 }
+      ]
+    },
+    {
+      "id": "treehole",
+      "type": "external",
+      "label": "北大树洞 v3",
+      "sublabel": "SSO 与业务接口",
+      "sources": [
+        { "path": "internal/client/treehole.go", "line": 266, "end_line": 310 }
+      ]
+    }
+  ],
+  "segments": [
+    { "from": 152, "to": 392, "label": "阶段一：IAAA OAuth 认证与 SMS/OTP 识别" },
+    { "from": 404, "to": 612, "label": "阶段二：HTTPS SSO 换取会话与树洞二次验证" },
+    { "from": 624, "to": 850, "label": "阶段三：日常与后台请求统一流控" }
+  ],
+  "messages": [
+    {
+      "id": "m-login",
+      "from": "ui",
+      "to": "auth",
+      "y": 176,
+      "label": "POST /session/login",
+      "variant": "emphasis",
+      "note": "仅本机来源可调用，密码仅内存使用不落盘"
+    },
+    {
+      "id": "m-oauth",
+      "from": "auth",
+      "to": "iaaa",
+      "y": 248,
+      "label": "OAuthLoginWithVerification",
+      "variant": "security"
+    },
+    {
+      "id": "m-iaaa-challenge",
+      "from": "iaaa",
+      "to": "auth",
+      "y": 290,
+      "label": "未返 token -> 查验证模式",
+      "variant": "return",
+      "note": "区分短信(自动发码)与 App 6位令牌(stage=iaaa)"
+    },
+    {
+      "id": "m-iaaa-token",
+      "from": "iaaa",
+      "to": "auth",
+      "y": 362,
+      "label": "返回 IAAA token",
+      "variant": "return"
+    },
+    {
+      "id": "m-sso",
+      "from": "auth",
+      "to": "treehole",
+      "y": 428,
+      "label": "SSOLogin(token) HTTPS 首跳",
+      "variant": "security",
+      "note": "启用系统 CA 校验，按查询参数提取重定向令牌"
+    },
+    {
+      "id": "m-probe",
+      "from": "auth",
+      "to": "treehole",
+      "y": 500,
+      "label": "ProbeSession() 检测可读态",
+      "variant": "default"
+    },
+    {
+      "id": "m-th-2fa",
+      "from": "treehole",
+      "to": "auth",
+      "y": 542,
+      "label": "stage=treehole SMS/OTP",
+      "variant": "return",
+      "note": "有 secret_key 自动提交 TOTP，否则回传前端输入"
+    },
+    {
+      "id": "m-save",
+      "from": "auth",
+      "to": "ui",
+      "y": 598,
+      "label": "SaveCookies() 并返回在线就绪",
+      "variant": "return"
+    },
+    {
+      "id": "m-req",
+      "from": "ui",
+      "to": "ctrl",
+      "y": 652,
+      "label": "发起树洞 API / 媒体请求",
+      "variant": "emphasis",
+      "note": "占位单槽 -> 等待 ≥1s -> 核对 JWT AccountID 与请求预算"
+    },
+    {
+      "id": "m-upstream",
+      "from": "ctrl",
+      "to": "treehole",
+      "y": 726,
+      "label": "RoundTrip 转发上游",
+      "variant": "security"
+    },
+    {
+      "id": "m-resp",
+      "from": "treehole",
+      "to": "ctrl",
+      "y": 768,
+      "label": "200 响应体 / 429 / 5xx",
+      "variant": "return",
+      "note": "429/5xx 触发指数退避(30s..30m) + Retry-After；Body.Close 才释槽"
+    },
+    {
+      "id": "m-done",
+      "from": "ctrl",
+      "to": "ui",
+      "y": 834,
+      "label": "返回 controlledBody 或退避错误",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    { "participant": "auth", "from": 176, "to": 602, "type": "backend" },
+    { "participant": "iaaa", "from": 244, "to": 368, "type": "external" },
+    { "participant": "treehole", "from": 424, "to": 548, "type": "external" },
+    { "participant": "ctrl", "from": 650, "to": 838, "type": "security" },
+    { "participant": "treehole", "from": 722, "to": 774, "type": "external" }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "双阶段认证隔离",
+      "items": [
+        "严格区分 stage=iaaa 与 stage=treehole，避免验证码发往错误端点",
+        "通过 lookupIAAAVerificationMode 识别短信与手机令牌，不再误导等待短信",
+        "注销登录立即清空磁盘 cookies.json 并重置内存 CookieJar"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "controlledTransport 不变量",
+      "items": [
+        "全局容量为 1 的 slot 通道直至 response.Body 读毕或 Close() 才释放",
+        "相邻启动间隔 ≥1 秒，429/5xx 与断流触发 30s→30m 指数退避",
+        "后台任务携带 WithRequestAccount 与 WithRequestBudget，切号即停"
+      ]
+    }
+  ]
+}

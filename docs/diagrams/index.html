@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PkuHoleStudio 交互式架构与流程图</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --border: #d0d7de;
+      --text: #1f2328;
+      --muted: #59636e;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.1);
+      --tag-bg: #eef2f6;
+      --shadow: 0 2px 10px rgba(31, 35, 40, 0.06);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117;
+        --surface: #161b22;
+        --border: #30363d;
+        --text: #e6edf3;
+        --muted: #8b949e;
+        --accent: #58a6ff;
+        --accent-soft: rgba(88, 166, 255, 0.14);
+        --tag-bg: #21262d;
+        --shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .wrap {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 40px 20px 64px;
+    }
+    header {
+      margin-bottom: 32px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 24px;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: 28px;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 15px;
+    }
+    .links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      text-decoration: none;
+      color: var(--accent);
+      background: var(--accent-soft);
+      font-weight: 500;
+    }
+    .pill:hover { text-decoration: underline; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 18px;
+    }
+    .card {
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      text-decoration: none;
+      color: inherit;
+      box-shadow: var(--shadow);
+      transition: transform 0.14s ease, border-color 0.14s ease;
+    }
+    .card:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent);
+    }
+    .badge {
+      align-self: flex-start;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--tag-bg);
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: 17px;
+      line-height: 1.35;
+    }
+    .card p {
+      margin: 0 0 14px;
+      color: var(--muted);
+      font-size: 13.5px;
+      flex: 1;
+    }
+    .card .cta {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+    footer {
+      margin-top: 40px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>PkuHoleStudio 交互式架构与流程图</h1>
+      <p class="subtitle">基于仓库源码证据生成的 7 张独立交互式图表，支持缩放漫游、明暗主题切换、视图聚焦、源码行级引用与 SVG/PNG/WebM 导出。</p>
+      <div class="links">
+        <a class="pill" href="https://github.com/Susurrium/PkuHoleStudio" target="_blank" rel="noopener">GitHub 仓库</a>
+        <a class="pill" href="https://github.com/Susurrium/PkuHoleStudio/blob/main/docs/README.md" target="_blank" rel="noopener">完整文档索引</a>
+        <a class="pill" href="https://github.com/Susurrium/PkuHoleStudio/releases/latest" target="_blank" rel="noopener">最新版本下载</a>
+      </div>
+    </header>
+
+    <main class="grid">
+      <a class="card" href="./system-architecture.html">
+        <span class="badge">Architecture</span>
+        <h2>系统全景架构</h2>
+        <p>四类运行入口（Web SPA / TUI / CLI / Server）、internal/app 组合根与 15 个服务、SQLite+FTS5 与 4 类外部边界。</p>
+        <span class="cta">打开交互式图表 →</span>
+      </a>
+
+      <a class="card" href="./auth-and-traffic-control.html">
+        <span class="badge">Sequence</span>
+        <h2>双阶段登录与串行请求控制</h2>
+        <p>IAAA OAuth 与 Treehole HTTPS SSO 双阶段 2FA 握手，以及 controlledTransport 单槽互斥、1 秒间隔、指数退避与账号隔离。</p>
+        <span class="cta">打开交互式图表 →</span>
+      </a>
+
+      <a class="card" href="./job-and-sse-lifecycle.html">
+        <span class="badge">Lifecycle</span>
+        <h2>持久化任务队列与恢复生命周期</h2>
+        <p>15 类后台任务状态流转、进程重启自动恢复为 paused、检查点持久化与 SSE Last-Event-ID 断线补发。</p>
+        <span class="cta">打开交互式图表 →</span>
+      </a>
+
+      <a class="card" href="./ai-research-workflow.html">
+        <span class="badge">Workflow</span>
+        <h2>AI 证据化研究与核查工作流</h2>
+        <p>selected / local / course 三模式检索、防提示词注入上下文裁剪、[#PID/CID] 流式引用与句子级证据核查报告。</p>
+        <span class="cta">打开交互式图表 →</span>
+      </a>
+
+      <a class="card" href="./observer-hot-and-sync-dataflow.html">
+        <span class="badge">Dataflow</span>
+        <h2>Observer 热榜降级与删除事件数据流</h2>
+        <p>24 小时热榜新鲜度判定、可信缓存保护与在线 100 贴近似热榜降级，以及最近删除直读与游标重放同步。</p>
+        <span class="cta">打开交互式图表 →</span>
+      </a>
+
+      <a class="card" href="./archive-and-toolkit-bridge.html">
+        <span class="badge">Sequence</span>
+        <h2>Archive v2.1 与 Toolkit 设备信任桥接</h2>
+        <p>P-256 公钥信任注册、一次性 Challenge 与文件 SHA-256 签名上传票据、受控暂存预检及本机显式确认入库。</p>
+        <span class="cta">打开交互式图表 →</span>
+      </a>
+
+      <a class="card" href="./sqlite-schema-erd.html">
+        <span class="badge">ERD</span>
+        <h2>本地 SQLite 核心表 ER 图</h2>
+        <p>14 次增量迁移后的 14 张核心物理表，涵盖内容与媒体、本地标签与研究项目、持久任务、关注洞调度、Observer 与 AI 证据。</p>
+        <span class="cta">打开交互式图表 →</span>
+      </a>
+    </main>
+
+    <footer>
+      所有图表由 Archify 自动校验并由 GitHub Actions 部署至 GitHub Pages。源码声明位于 <code>docs/diagrams/src/</code>。
+    </footer>
+  </div>
+</body>
+</html>

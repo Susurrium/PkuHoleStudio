@@ -1,0 +1,157 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "AI 证据化研究与核查工作流",
+    "locale": "zh-CN",
+    "output": "docs/diagrams/ai-research-workflow.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/Susurrium/PkuHoleStudio.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "6ef79f8f7987137d896c160b1a99aebb42e7210f"
+    }
+  },
+  "lanes": [
+    { "id": "input", "label": "会话与研究范围" },
+    { "id": "retrieval", "label": "多模式检索与上下文" },
+    { "id": "llm", "label": "模型生成与证据核查" },
+    { "id": "store", "label": "SQLite 持久化与回放" }
+  ],
+  "phases": [
+    { "id": "p_intake", "label": "范围绑定", "fromCol": 0, "toCol": 1 },
+    { "id": "p_retrieve", "label": "检索裁剪", "fromCol": 2, "toCol": 3, "variant": "emphasis" },
+    { "id": "p_verify", "label": "生成核查", "fromCol": 4, "toCol": 5, "variant": "security" }
+  ],
+  "mainPath": ["session_in", "mode_router", "local_search", "context_pack", "llm_stream", "evidence_check", "db_persist"],
+  "nodes": [
+    {
+      "id": "session_in",
+      "lane": "input",
+      "col": 0,
+      "type": "frontend",
+      "label": "提交研究问题",
+      "sublabel": "锁定 Provider 快照",
+      "tag": "默认关闭",
+      "sources": [
+        { "path": "internal/ai/service.go", "line": 61, "end_line": 100 }
+      ]
+    },
+    {
+      "id": "mode_router",
+      "lane": "input",
+      "col": 1,
+      "type": "backend",
+      "label": "三模式路由",
+      "sublabel": "selected / local / course",
+      "tag": "≤100 PID / ≤10 师",
+      "sources": [
+        { "path": "internal/ai/workflows.go", "line": 37, "end_line": 63 }
+      ]
+    },
+    {
+      "id": "local_search",
+      "lane": "retrieval",
+      "col": 2,
+      "type": "backend",
+      "label": "只读本地检索",
+      "sublabel": "最多 5 轮工具调用",
+      "tag": "禁零证据作答",
+      "sources": [
+        { "path": "internal/ai/workflows.go", "line": 65, "end_line": 106 }
+      ]
+    },
+    {
+      "id": "live_opt",
+      "lane": "retrieval",
+      "col": 1,
+      "type": "security",
+      "label": "可选在线补充",
+      "sublabel": "allow_live_search",
+      "tag": "显式开启",
+      "sources": [
+        { "path": "internal/ai/workflows.go", "line": 70, "end_line": 73 }
+      ]
+    },
+    {
+      "id": "context_pack",
+      "lane": "retrieval",
+      "col": 3,
+      "type": "security",
+      "label": "上下文与防注入",
+      "sublabel": "≤80k 字符 · ≤2000 评",
+      "tag": "不可信引用",
+      "sources": [
+        { "path": "internal/ai/workflows.go", "line": 15, "end_line": 18 },
+        { "path": "internal/ai/workflows.go", "line": 58, "end_line": 60 }
+      ]
+    },
+    {
+      "id": "llm_stream",
+      "lane": "llm",
+      "col": 4,
+      "type": "cloud",
+      "label": "流式生成回答",
+      "sublabel": "OpenAI 兼容接口",
+      "tag": "[#PID/CID]",
+      "sources": [
+        { "path": "internal/ai/openai.go", "line": 1, "end_line": 80 }
+      ]
+    },
+    {
+      "id": "evidence_check",
+      "lane": "llm",
+      "col": 5,
+      "type": "security",
+      "label": "句子级证据核查",
+      "sublabel": "拆句绑定 · ≤24 条核验",
+      "tag": "覆盖率报告",
+      "sources": [
+        { "path": "internal/ai/evidence.go", "line": 37, "end_line": 88 },
+        { "path": "internal/ai/evidence.go", "line": 277, "end_line": 320 }
+      ]
+    },
+    {
+      "id": "db_persist",
+      "lane": "store",
+      "col": 5,
+      "type": "database",
+      "label": "证据与轨迹落库",
+      "sublabel": "messages / queries / sources",
+      "tag": "SSE 可回放",
+      "sources": [
+        { "path": "internal/models/library.go", "line": 237, "end_line": 332 }
+      ]
+    }
+  ],
+  "edges": [
+    { "id": "e1", "from": "session_in", "to": "mode_router", "label": "绑定 Scope", "variant": "emphasis" },
+    { "id": "e2", "from": "mode_router", "to": "local_search", "label": "分发检索", "variant": "emphasis" },
+    { "id": "e2b", "from": "live_opt", "to": "local_search", "label": "按需追加", "variant": "dashed", "role": "branch" },
+    { "id": "e3", "from": "local_search", "to": "context_pack", "label": "汇聚摘录", "variant": "emphasis" },
+    { "id": "e4", "from": "context_pack", "to": "llm_stream", "label": "发往模型", "variant": "emphasis" },
+    { "id": "e5", "from": "llm_stream", "to": "evidence_check", "label": "逐句拆解", "variant": "security" },
+    { "id": "e6", "from": "evidence_check", "to": "db_persist", "label": "保存快照", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "三种研究范围边界",
+      "items": [
+        "selected：直读最多 100 个指定 PID 的正文与评论",
+        "local：先调用只读本地检索工具（最多 5 轮），未取证前拒绝作答",
+        "course：按 6 维度聚合课程与最多 10 名去重教师的树洞证据"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "可验证引用与隐私隔离",
+      "items": [
+        "段落末尾引用不会覆盖前面无引用句子，每条结论独立评定支持状态",
+        "API Key 永不回显；课表/成绩、Cookie 与未命中资料绝不发给 AI",
+        "切换 Provider 原子生效，进行中的请求继续沿用启动快照"
+      ]
+    }
+  ]
+}
