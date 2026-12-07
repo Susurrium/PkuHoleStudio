@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -37,6 +39,10 @@ type HotPostsResult struct {
 	LastSuccessfulScanAt string    `json:"last_successful_scan_at,omitempty"`
 	LatestPostAt         string    `json:"latest_post_at,omitempty"`
 	ScoreVersion         string    `json:"score_version,omitempty"`
+	CoverageDegraded     bool      `json:"coverage_degraded"`
+	LastScanFinishedAt   string    `json:"last_scan_finished_at,omitempty"`
+	LastScanError        string    `json:"last_scan_error,omitempty"`
+	StaleReasons         []string  `json:"stale_reasons,omitempty"`
 }
 
 type ObserverHotSource interface {
@@ -52,10 +58,11 @@ type DashboardService struct {
 	cacheMu  sync.RWMutex
 	cache    HotPostsResult
 	recent   RecentLivePostSource
+	now      func() time.Time
 }
 
 func NewDashboardService(observer ...ObserverHotSource) *DashboardService {
-	service := &DashboardService{}
+	service := &DashboardService{now: time.Now}
 	if len(observer) > 0 {
 		service.observer = observer[0]
 	}
@@ -69,42 +76,94 @@ func (s *DashboardService) SetRecentLiveSource(source RecentLivePostSource) {
 }
 
 func (s *DashboardService) HotPosts(ctx context.Context, limit int, window time.Duration) (HotPostsResult, error) {
-	if s != nil && s.observer != nil {
-		observerResult, observerErr := s.observer.HotPosts(ctx, limit, window)
-		if observerErr == nil {
-			s.cacheMu.Lock()
-			s.cache = observerResult
-			s.cacheMu.Unlock()
-			if !observerResult.Stale && len(observerResult.Items) > 0 {
-				return observerResult, nil
-			}
-		}
-		if s.recent != nil {
-			recentContext, cancel := context.WithTimeout(ctx, 8*time.Second)
-			posts, liveErr := s.recent.RecentLivePosts(recentContext, 100)
-			cancel()
-			if liveErr == nil {
-				live := s.ApproximateFromRecent(posts, limit, window)
-				if len(live.Items) > 0 {
-					return live, nil
-				}
-			}
-		}
-		if observerErr == nil {
-			return observerResult, nil
-		}
-		s.cacheMu.RLock()
-		cached := s.cache
-		s.cacheMu.RUnlock()
-		if len(cached.Items) > 0 {
-			cached.Stale = true
-			cached.Source = "observer_cache"
-			cached.Message = "热榜服务暂时不可用，正在显示最近一次缓存结果。"
-			return cached, nil
-		}
-		return HotPostsResult{}, observerErr
+	if s == nil || s.observer == nil {
+		return HotPostsResult{}, errors.New("dashboard service is not configured")
 	}
-	return HotPostsResult{}, errors.New("dashboard service is not configured")
+	if limit <= 0 || limit > 20 {
+		limit = 5
+	}
+	if window <= 0 {
+		window = 24 * time.Hour
+	}
+	remote, remoteErr := s.observer.HotPosts(ctx, 20, window)
+	now := s.now()
+	if remoteErr == nil {
+		prepared, usable := prepareObserverHot(remote, now, window, limit)
+		if usable && !prepared.CoverageDegraded {
+			s.cacheMu.Lock()
+			previousAt, _ := time.Parse(time.RFC3339Nano, s.cache.LastSuccessfulScanAt)
+			incomingAt, _ := time.Parse(time.RFC3339Nano, remote.LastSuccessfulScanAt)
+			if !incomingAt.Before(previousAt) {
+				s.cache = remote
+				s.cache.Items = append([]HotPost(nil), remote.Items...)
+			}
+			s.cacheMu.Unlock()
+		}
+		if usable && (!prepared.CoverageDegraded || len(prepared.Items) > 0) {
+			return prepared, nil
+		}
+	}
+	// 覆盖失败的空结果不能替换此前仍在有效期内的完整结果。
+	s.cacheMu.RLock()
+	cached := s.cache
+	s.cacheMu.RUnlock()
+	if prepared, usable := prepareObserverHot(cached, now, window, limit); usable && len(prepared.Items) > 0 {
+		prepared.Source = "observer_cache"
+		prepared.Stale = true
+		prepared.Message = "正在显示 Observer 缓存；完整扫描时间和原有有效期限保持不变。"
+		if remoteErr != nil {
+			prepared.Message = "Observer 连接失败，正在显示有效期限内的缓存。"
+		} else if remote.CoverageDegraded {
+			prepared.Message = "Observer 最近扫描覆盖异常，正在显示此前的缓存。"
+			prepared.CoverageDegraded = true
+			prepared.LastScanError = remote.LastScanError
+			prepared.LastScanFinishedAt = remote.LastScanFinishedAt
+			prepared.StaleReasons = slices.Clone(remote.StaleReasons)
+		}
+		return prepared, nil
+	}
+	if s.recent == nil {
+		if remoteErr != nil {
+			return HotPostsResult{}, remoteErr
+		}
+		return HotPostsResult{}, errors.New("Observer 热榜已超过有效期限或缺少有效扫描时间，在线近似热榜未配置")
+	}
+	recentContext, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	posts, err := s.recent.RecentLivePosts(recentContext, 100)
+	if err != nil {
+		if remoteErr != nil {
+			return HotPostsResult{}, errors.Join(fmt.Errorf("Observer 热榜获取失败: %w", remoteErr), fmt.Errorf("在线近似热榜加载失败: %w", err))
+		}
+		return HotPostsResult{}, fmt.Errorf("在线近似热榜加载失败: %w", err)
+	}
+	return s.ApproximateFromRecent(posts, limit, window), nil
+}
+
+func prepareObserverHot(result HotPostsResult, now time.Time, window time.Duration, limit int) (HotPostsResult, bool) {
+	scannedAt, err := time.Parse(time.RFC3339Nano, result.LastSuccessfulScanAt)
+	if err != nil || scannedAt.After(now) || now.Sub(scannedAt) > 24*time.Hour {
+		return result, false
+	}
+	originalCount := len(result.Items)
+	result.Items = append([]HotPost{}, result.Items...)
+	result.Items = slices.DeleteFunc(result.Items, func(item HotPost) bool {
+		return item.Timestamp < now.Add(-window).Unix() || item.Timestamp > now.Unix()
+	})
+	if len(result.Items) > limit {
+		result.Items = result.Items[:limit]
+	}
+	age := now.Sub(scannedAt)
+	result.UpdatedAt = now.Unix()
+	result.Stale = result.Stale || age > 30*time.Minute || result.CoverageDegraded
+	if age > 30*time.Minute {
+		result.Message = "Observer 数据更新延迟，当前继续显示最近可用榜单；超过 24 小时后切换到在线近似热榜。"
+	}
+	if result.CoverageDegraded {
+		result.Message = "Observer 最近扫描覆盖异常，当前显示的数据可能不完整。"
+	}
+	// 新鲜完整空榜具有明确语义；旧榜过滤为空时改用在线近似榜。
+	return result, len(result.Items) > 0 || (originalCount == 0 && !result.Stale)
 }
 
 func (s *DashboardService) ApproximateFromRecent(posts []models.Post, limit int, window time.Duration) HotPostsResult {
@@ -114,7 +173,7 @@ func (s *DashboardService) ApproximateFromRecent(posts []models.Post, limit int,
 	if window <= 0 {
 		window = 24 * time.Hour
 	}
-	now := time.Now()
+	now := s.now()
 	cutoff := now.Add(-window).Unix()
 	items := make([]HotPost, 0, len(posts))
 	for _, post := range posts {
@@ -151,7 +210,7 @@ func (s *DashboardService) ApproximateFromRecent(posts []models.Post, limit int,
 	result := hotPostsResult(items, "live_recent", window, now)
 	result.Approximate = true
 	result.ScoreVersion = engagementV2ScoreVersion
-	result.Message = "Observer 热榜不可用，已根据在线时间线的近期内容按关注和评论活跃度近似排序。"
+	result.Message = "在线近似热榜：从在线时间线最新 100 条帖子中筛选最近时间窗口内的内容，按关注和评论活跃度排序。"
 	return result
 }
 

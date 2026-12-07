@@ -63,6 +63,12 @@ export interface HotPostsResult {
   stale: boolean
   approximate: boolean
   message?: string
+  last_successful_scan_at?: string
+  generated_at?: string
+  coverage_degraded?: boolean
+  last_scan_finished_at?: string
+  last_scan_error?: string
+  stale_reasons?: string[]
 }
 export interface UploadedMedia { id: string; filename: string; size: number }
 export interface Notification { id: number; pid?: number; title?: string; content: string; read: boolean; created_at?: string; timestamp?: number; type: 'int_msg' | 'sys_msg' }

@@ -6,9 +6,11 @@ import { PageHeader } from '../components/PageHeader'
 import { PostCard } from '../components/PostCard'
 import { ErrorState, LoadingState } from '../components/States'
 import { OnlineFreshnessBar } from '../components/OnlineFreshnessBar'
+import { HotRankingStatus } from '../components/HotRankingStatus'
 import { useBrowserOnline } from '../features/online/connectivity'
 import { useOnlineSession, useSlowLoading } from '../features/online/session'
 import type { HotPost, HotPostsResult } from '../lib/types'
+import { useHotRanking } from '../features/online/hot-ranking'
 
 export function OnlineDashboardPage() {
   const location = useLocation()
@@ -16,7 +18,7 @@ export function OnlineDashboardPage() {
   const browserOnline = useBrowserOnline()
   const session = useOnlineSession()
   const slowSession = useSlowLoading(session.isLoading)
-  const hotPosts = useQuery({ queryKey: ['hot-posts', 10], queryFn: () => api.hotPosts(10), retry: false, staleTime: 60_000, refetchInterval: 5 * 60_000 })
+  const hotPosts = useHotRanking()
   const latest = useQuery({
     queryKey: ['online-home-latest', 5],
     queryFn: () => api.posts({ source: 'live', limit: 5 }),
@@ -106,7 +108,7 @@ function HotRanking({ focused = false, data, items, isLoading, isFetching, error
     </div>
 
     {!focused && <Link className="button-secondary mt-3 w-full !min-h-9 !py-1.5 text-xs" to="/online#hot">查看完整 Top 10</Link>}
-    <HotStatus data={data} error={error} />
+    <HotRankingStatus data={data} error={error} />
   </section>
 }
 
@@ -128,26 +130,10 @@ function HotError({ error, onRefresh }: { error: Error; onRefresh: () => void })
   return <div className="panel border-coral/25 bg-coral-soft/20 p-5 text-sm text-ink-soft" role="alert"><p className="font-semibold text-ink">热榜暂时无法加载</p><p className="mt-1">请稍后重试，其他在线功能不受影响。</p><button type="button" className="button-secondary mt-3" onClick={onRefresh}>重新加载</button><details className="mt-3 text-xs"><summary className="cursor-pointer font-semibold">查看技术详情</summary><p className="mt-2 break-words">{error.message}</p></details></div>
 }
 
-function HotStatus({ data, error }: { data?: HotPostsResult; error: Error | null }) {
-  if (!data) return null
-  return <div className="mt-4 border-t border-line pt-3 text-xs leading-5 text-ink-soft"><p>{data.stale ? '当前显示最近一次可用结果' : error ? '更新失败，继续显示上次结果' : `更新于 ${formatUpdatedAt(data.updated_at)}`}</p><details className="mt-1"><summary className="cursor-pointer font-semibold hover:text-teal">数据说明</summary><div className="mt-2 rounded-lg bg-paper/65 p-3"><p>数据来源：{hotSourceLabel(data.source)}</p>{data.message ? <p className="mt-1">{data.message}</p> : null}{error ? <p className="mt-1 break-words text-coral">{error.message}</p> : null}</div></details></div>
-}
-
 function OnlineShortcut({ to, icon: Icon, title, note }: { to: string; icon: typeof Radio; title: string; note: string }) {
   return <Link to={to} className="panel flex min-w-0 items-center gap-2.5 p-3 transition hover:-translate-y-0.5 hover:border-teal/40"><div className="grid size-9 shrink-0 place-items-center rounded-xl bg-teal-soft text-teal"><Icon size={17} /></div><div className="min-w-0"><p className="truncate text-sm font-semibold">{title}</p><p className="mt-0.5 truncate text-[11px] text-ink-soft">{note}</p></div></Link>
 }
 
 function formatHeat(post: HotPost) {
   return post.score !== undefined ? post.score.toFixed(1) : String(post.follownum ?? 0)
-}
-
-function formatUpdatedAt(timestamp: number) {
-  if (!timestamp) return '时间未知'
-  return new Date(timestamp * 1000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
-}
-
-function hotSourceLabel(source: HotPostsResult['source']) {
-  if (source === 'observer') return '删除记录服务'
-  if (source === 'observer_cache') return '最近缓存'
-  return '在线时间线'
 }

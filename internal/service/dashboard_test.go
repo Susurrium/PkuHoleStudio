@@ -11,13 +11,17 @@ import (
 )
 
 type dashboardObserverStub struct {
-	result HotPostsResult
-	err    error
-	calls  int
+	result       HotPostsResult
+	err          error
+	calls        int
+	beforeReturn func()
 }
 
 func (s *dashboardObserverStub) HotPosts(context.Context, int, time.Duration) (HotPostsResult, error) {
 	s.calls++
+	if s.beforeReturn != nil {
+		s.beforeReturn()
+	}
 	return s.result, s.err
 }
 
@@ -29,7 +33,7 @@ func (s dashboardRecentStub) RecentLivePosts(context.Context, int) ([]models.Pos
 
 func TestDashboardServiceUsesIndependentObserverHotPosts(t *testing.T) {
 	observer := &dashboardObserverStub{result: HotPostsResult{
-		Items: []HotPost{{ID: 123456, Text: "hot", FollowNum: 9}}, Source: "observer", WindowHours: 12,
+		Items: []HotPost{{ID: 123456, Text: "hot", FollowNum: 9, Timestamp: time.Now().Add(-time.Minute).Unix()}}, Source: "observer", WindowHours: 12, LastSuccessfulScanAt: time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano),
 	}}
 	service := NewDashboardService(observer)
 	result, err := service.HotPosts(context.Background(), 1, 12*time.Hour)
@@ -52,7 +56,7 @@ func TestDashboardServiceFallsBackToRecentOnlinePosts(t *testing.T) {
 }
 
 func TestDashboardServiceUsesLastObserverCacheWhenRemoteFails(t *testing.T) {
-	observer := &dashboardObserverStub{result: HotPostsResult{Items: []HotPost{{ID: 123456}}, Source: "observer"}}
+	observer := &dashboardObserverStub{result: HotPostsResult{Items: []HotPost{{ID: 123456, Timestamp: time.Now().Add(-time.Minute).Unix()}}, Source: "observer", LastSuccessfulScanAt: time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano)}}
 	service := NewDashboardService(observer)
 	if _, err := service.HotPosts(context.Background(), 5, 12*time.Hour); err != nil {
 		t.Fatal(err)
