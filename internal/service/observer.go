@@ -606,11 +606,15 @@ func (s *ObserverService) HotPosts(ctx context.Context, limit int, window time.D
 			Score             float64     `json:"score"`
 			AvailabilityState string      `json:"availability_state"`
 		} `json:"posts"`
-		GeneratedAt          string `json:"generated_at"`
-		LastSuccessfulScanAt string `json:"last_successful_scan_at"`
-		LatestPostAt         string `json:"latest_post_at"`
-		ScoreVersion         string `json:"score_version"`
-		Stale                bool   `json:"stale"`
+		GeneratedAt          string   `json:"generated_at"`
+		LastSuccessfulScanAt string   `json:"last_successful_scan_at"`
+		LatestPostAt         string   `json:"latest_post_at"`
+		ScoreVersion         string   `json:"score_version"`
+		Stale                bool     `json:"stale"`
+		CoverageDegraded     bool     `json:"coverage_degraded"`
+		LastScanFinishedAt   string   `json:"last_scan_finished_at"`
+		LastScanError        string   `json:"last_scan_error"`
+		StaleReasons         []string `json:"stale_reasons"`
 	}
 	endpoint := "/api/v1/hot?limit=" + strconv.Itoa(limit) + "&window_hours=" + strconv.Itoa(max(1, int(window/time.Hour)))
 	if err := s.client.DoJSON(ctx, http.MethodGet, endpoint, nil, &response); err != nil {
@@ -640,7 +644,7 @@ func (s *ObserverService) HotPosts(ctx context.Context, limit int, window time.D
 	if parsed, err := time.Parse(time.RFC3339, response.LatestPostAt); err == nil {
 		latestTimestamp = parsed.Unix()
 	}
-	return HotPostsResult{Items: items, Source: "observer", WindowHours: max(1, int(window/time.Hour)), UpdatedAt: updatedAt, LatestTimestamp: latestTimestamp, Stale: response.Stale, GeneratedAt: response.GeneratedAt, LastSuccessfulScanAt: response.LastSuccessfulScanAt, LatestPostAt: response.LatestPostAt, ScoreVersion: response.ScoreVersion}, nil
+	return HotPostsResult{Items: items, Source: "observer", WindowHours: max(1, int(window/time.Hour)), UpdatedAt: updatedAt, LatestTimestamp: latestTimestamp, Stale: response.Stale, GeneratedAt: response.GeneratedAt, LastSuccessfulScanAt: response.LastSuccessfulScanAt, LatestPostAt: response.LatestPostAt, ScoreVersion: response.ScoreVersion, CoverageDegraded: response.CoverageDegraded, LastScanFinishedAt: response.LastScanFinishedAt, LastScanError: response.LastScanError, StaleReasons: response.StaleReasons}, nil
 }
 
 type observerSyncResponse struct {
