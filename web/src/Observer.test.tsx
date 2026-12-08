@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import App from './App'
 import { ONBOARDING_STORAGE_KEY } from './components/OnboardingGuide'
+import type { ObserverSettings } from './lib/types'
 import { useUIStore } from './store/ui'
 
 beforeEach(() => window.localStorage.setItem(ONBOARDING_STORAGE_KEY, 'completed'))
@@ -79,6 +80,42 @@ describe('Observer UI', () => {
 		await user.click(screen.getByRole('button', { name: '提交验证码' }))
 		await waitFor(() => expect(JSON.parse(challengeBody)).toEqual({ code: '123456' }))
 		expect(await screen.findByText('服务已恢复登录')).toBeInTheDocument()
+	})
+
+	it('shows verification immediately after retry and switches to the next stage after submission', async () => {
+		const observerSettings: ObserverSettings = {
+			enabled: true,
+			base_url: 'https://observer.example.com',
+			api_token_configured: true,
+			request_timeout_seconds: 15,
+			mirror_removed_locally: false,
+			auto_sync_on_start: true,
+			sync_interval_minutes: 5,
+			sync_before_export: false,
+		}
+		const initial = { configured: true, enabled: true, connected: true, instance_id: 'observer-1', auth_state: 'network_backoff', challenge_required: false, queue_depth: 0 }
+		const iaaa = { ...initial, auth_state: 'challenge_required', challenge_required: true, challenge: 'sms', challenge_stage: 'iaaa' }
+		const treehole = { ...iaaa, challenge: 'otp', challenge_stage: 'treehole' }
+		let current = initial
+		vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
+			const path = String(input)
+			if (path.endsWith('/jobs?limit=50') || path.endsWith('/ai/providers') || path.endsWith('/local-tags')) return json([])
+			if (path.endsWith('/capabilities')) return json({})
+			if (path.endsWith('/settings/observer')) return json(observerSettings)
+			if (path.endsWith('/observer/status')) return json(current)
+			if (path.endsWith('/observer/auth/retry')) { current = iaaa; return json(current) }
+			if (path.endsWith('/observer/auth/challenge/submit')) { current = treehole; return failure('observer_auth_failed', 'Observer returned HTTP 400: token verification required') }
+			if (path.endsWith('/settings')) return json({ ai_providers: [] })
+			throw new Error(`unexpected request ${path}`)
+		}))
+		const user = userEvent.setup()
+		renderApp('/settings')
+		await user.click(await screen.findByRole('button', { name: '重新登录' }))
+		await user.type(await screen.findByLabelText('Observer 短信验证码'), '123456')
+		await user.click(screen.getByRole('button', { name: '提交验证码' }))
+		expect(await screen.findByLabelText('Observer 动态口令')).toHaveValue('')
+		expect(screen.getByText('树洞二次认证需要动态口令')).toBeInTheDocument()
+		expect(screen.queryByText('验证码提交失败')).not.toBeInTheDocument()
 	})
 
 	it('confirms a successful service connection without exposing build details', async () => {

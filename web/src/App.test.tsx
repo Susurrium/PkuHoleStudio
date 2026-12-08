@@ -1085,6 +1085,25 @@ describe('PkuHoleStudio Web', () => {
 		await waitFor(() => expect(JSON.parse(createdBody)).toEqual({ format: 'treehole-v2', pids: [8328353], include_comments: true, capture_live: true, include_media: true }))
 	})
 
+	it('keeps the password form visible when IAAA rejects the login without a verification challenge', async () => {
+		vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
+			const path = String(input)
+			if (path.endsWith('/session')) return json({ checked: true, has_session: true, can_read_online: false, can_write_online: false })
+			if (path.endsWith('/session/login')) return json({ checked: true, has_session: true, can_read_online: false, can_write_online: false, challenge: 'password', challenge_reason: 'User ID or Password is NOT correct.' })
+			if (path.includes('/jobs')) return json([])
+			throw new Error(`unexpected request ${path}`)
+		}))
+		const user = userEvent.setup()
+		renderApp('/sync')
+		await user.type(await screen.findByPlaceholderText('北大学号（无需邮箱后缀）'), '1234567890')
+		await user.type(screen.getByPlaceholderText('密码（不会由网页保存）'), 'secret')
+		await user.click(screen.getByRole('button', { name: '登录' }))
+		expect(await screen.findByText('请重新输入学号和密码。')).toBeInTheDocument()
+		expect(screen.getByPlaceholderText('密码（不会由网页保存）')).toHaveValue('')
+		expect(screen.queryByText('还需要完成一次验证码验证。')).not.toBeInTheDocument()
+		expect(screen.queryByPlaceholderText('短信验证码')).not.toBeInTheDocument()
+	})
+
 	it('completes an IAAA SMS challenge with the original credentials', async () => {
 		let challengeBody = ''
 		vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => {

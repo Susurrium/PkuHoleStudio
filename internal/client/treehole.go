@@ -163,10 +163,15 @@ func (c *Client) OAuthLogin(username, password string) (map[string]interface{}, 
 }
 
 func (c *Client) OAuthLoginWithVerification(username, password, smsCode, otpCode string) (map[string]interface{}, error) {
+	encryptedPassword, keyVersion, err := c.encryptIAAAPassword(password)
+	if err != nil {
+		return nil, err
+	}
 	data := url.Values{}
 	data.Set("appid", "PKU Helper")
 	data.Set("userName", username)
-	data.Set("password", password)
+	data.Set("password", encryptedPassword)
+	data.Set("keyVersion", keyVersion)
 	data.Set("randCode", "")
 	data.Set("smsCode", smsCode)
 	data.Set("otpCode", otpCode)
@@ -198,11 +203,11 @@ func (c *Client) lookupIAAAVerificationMode(username string) (AuthChallengeKind,
 	params.Set("_rand", fmt.Sprintf("%f", randFloat()))
 	req, err := http.NewRequest(http.MethodGet, string(IAAA_AUTH_MODE)+"?"+params.Encode(), nil)
 	if err != nil {
-		return AuthChallengeNone, err
+		return AuthChallengeNone, fmt.Errorf("无法创建 IAAA 验证方式查询请求")
 	}
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return AuthChallengeNone, err
+		return AuthChallengeNone, fmt.Errorf("IAAA 验证方式查询请求未完成")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -214,9 +219,12 @@ func (c *Client) lookupIAAAVerificationMode(username string) (AuthChallengeKind,
 		AuthenMode     string `json:"authenMode"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
-		return AuthChallengeNone, fmt.Errorf("解析 IAAA 验证方式失败: %w", err)
+		return AuthChallengeNone, fmt.Errorf("IAAA 验证方式响应无法解析")
 	}
-	if !payload.Success || !payload.IsMobileAuthen {
+	if !payload.Success {
+		return AuthChallengeNone, fmt.Errorf("IAAA 未确认本账号的验证方式")
+	}
+	if !payload.IsMobileAuthen {
 		return AuthChallengeNone, nil
 	}
 	switch strings.ToUpper(strings.TrimSpace(payload.AuthenMode)) {
@@ -224,10 +232,8 @@ func (c *Client) lookupIAAAVerificationMode(username string) (AuthChallengeKind,
 		return AuthChallengeSMS, nil
 	case "OTP":
 		return AuthChallengeOTP, nil
-	case "":
-		return AuthChallengeNone, nil
 	default:
-		return AuthChallengeNone, fmt.Errorf("IAAA 返回未知验证方式: %s", payload.AuthenMode)
+		return AuthChallengeNone, fmt.Errorf("IAAA 返回的验证方式缺失或无法识别")
 	}
 }
 

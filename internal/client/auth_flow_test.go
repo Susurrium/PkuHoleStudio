@@ -1,7 +1,13 @@
 package client
 
 import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -136,11 +142,15 @@ func (rt *iaaaSMSRoundTripper) RoundTrip(req *http.Request) (*http.Response, err
 	case strings.Contains(req.URL.String(), string(UN_READ)):
 	case strings.Contains(req.URL.String(), string(IAAA_AUTH_MODE)):
 		rt.modeCalls++
-		if rt.authMode == "OTP" {
-			body = `{"success":true,"isMobileAuthen":true,"authenMode":"OTP","isBind":true}`
-		} else {
-			body = `{"success":true,"isMobileAuthen":true,"authenMode":"SMS","isBind":true}`
+		mode := rt.authMode
+		if mode == "" {
+			mode = "SMS"
 		}
+		payload, err := json.Marshal(map[string]interface{}{"success": true, "isMobileAuthen": true, "authenMode": mode, "isBind": true})
+		if err != nil {
+			return nil, err
+		}
+		body = string(payload)
 	case strings.Contains(req.URL.String(), string(IAAA_SEND_SMS)):
 		rt.sendCalls++
 		body = `{"success":true,"mobileMask":"138****0000"}`
@@ -173,19 +183,61 @@ func newIAAASMSTestClient(t *testing.T, rt http.RoundTripper) *Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Client{httpClient: &http.Client{Jar: jar, Transport: rt}, deviceUUID: "test-uuid"}
+	return &Client{httpClient: &http.Client{Jar: jar, Transport: newIAAAPublicKeyTransport(t, rt)}, deviceUUID: "test-uuid"}
 }
 
 func newBootstrapTestClient(t *testing.T) *Client {
 	t.Helper()
-	jar, err := cookiejar.New(nil)
+	return newIAAASMSTestClient(t, &bootstrapPasswordRoundTripper{})
+}
+
+type iaaaPublicKeyTransport struct {
+	next         http.RoundTripper
+	key          *rsa.PrivateKey
+	body         string
+	lastPassword string
+}
+
+func newIAAAPublicKeyTransport(t *testing.T, next http.RoundTripper) *iaaaPublicKeyTransport {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
-		t.Fatalf("cookiejar.New: %v", err)
+		t.Fatal(err)
 	}
-	return &Client{
-		httpClient: &http.Client{Jar: jar, Transport: &bootstrapPasswordRoundTripper{}},
-		deviceUUID: "test-uuid",
+	publicDER, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	if err != nil {
+		t.Fatal(err)
 	}
+	publicPEM := pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: publicDER})
+	body, err := json.Marshal(map[string]interface{}{"success": true, "key": string(publicPEM), "version": "test-key"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &iaaaPublicKeyTransport{next: next, key: key, body: string(body)}
+}
+
+func (rt *iaaaPublicKeyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	switch req.URL.String() {
+	case iaaaPublicKeyURL:
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(rt.body)), Request: req}, nil
+	case string(OAUTH_LOGIN):
+		if err := req.ParseForm(); err != nil {
+			return nil, err
+		}
+		if req.Form.Get("keyVersion") != "test-key" {
+			return nil, errors.New("IAAA login must send the fetched key version")
+		}
+		ciphertext, err := base64.StdEncoding.DecodeString(req.Form.Get("password"))
+		if err != nil {
+			return nil, err
+		}
+		plaintext, err := rsa.DecryptPKCS1v15(rand.Reader, rt.key, ciphertext)
+		if err != nil {
+			return nil, err
+		}
+		rt.lastPassword = string(plaintext)
+	}
+	return rt.next.RoundTrip(req)
 }
 
 func TestAuthSubmitHelpers(t *testing.T) {
@@ -214,13 +266,13 @@ func TestAuthSubmitHelpers(t *testing.T) {
 	}
 }
 
-func TestBootstrapSessionWithPasswordRequestsPasswordChallengeWhenOAuthReturnsNoToken(t *testing.T) {
+func TestBootstrapSessionReportsUnknownFailureWhenOAuthReturnsNoToken(t *testing.T) {
 	c := newBootstrapTestClient(t)
 
 	result := c.BootstrapSessionWithPassword(&config.Config{Username: "testuser"}, "secret")
 
-	if result.Challenge != AuthChallengePassword {
-		t.Fatalf("challenge = %q, want %q", result.Challenge, AuthChallengePassword)
+	if result.Challenge != AuthChallengeNone {
+		t.Fatalf("challenge = %q, want none", result.Challenge)
 	}
 	if result.Status.FailureKind != SessionFailureLogin {
 		t.Fatalf("failure kind = %q, want %q", result.Status.FailureKind, SessionFailureLogin)
@@ -276,12 +328,57 @@ func TestBootstrapSessionDoesNotHideExplicitPasswordFailureBehindOTP(t *testing.
 	}
 }
 
+func TestBootstrapSessionDoesNotTurnRegisteredSMSIntoLoginChallenge(t *testing.T) {
+	for message, want := range map[string]AuthChallengeKind{"User ID or Password is NOT correct.": AuthChallengePassword, "Login was not completed": AuthChallengeNone} {
+		t.Run(message, func(t *testing.T) {
+			rt := &iaaaSMSRoundTripper{authMode: "SMS", oauthMessage: message}
+			c := newIAAASMSTestClient(t, rt)
+			result := c.BootstrapSessionWithPassword(&config.Config{Username: "testuser"}, "secret")
+			if result.Challenge != want || rt.sendCalls != 0 {
+				t.Fatalf("challenge=%q send calls=%d", result.Challenge, rt.sendCalls)
+			}
+		})
+	}
+}
+
+func TestBootstrapSessionReportsUnrecognizedVerificationMode(t *testing.T) {
+	rt := &iaaaSMSRoundTripper{authMode: "new-mode", oauthMessage: "Login was not completed"}
+	c := newIAAASMSTestClient(t, rt)
+	result := c.BootstrapSessionWithPassword(&config.Config{Username: "testuser"}, "secret")
+	if result.Challenge != AuthChallengeNone || rt.sendCalls != 0 || !strings.Contains(result.Status.Message, "验证方式缺失或无法识别") {
+		t.Fatalf("challenge=%q send calls=%d message=%q", result.Challenge, rt.sendCalls, result.Status.Message)
+	}
+}
+
+func TestBootstrapSessionKeepsIAAAChallengeWhenCodeIsRejected(t *testing.T) {
+	rt := &iaaaSMSRoundTripper{oauthMessage: "验证码错误"}
+	c := newIAAASMSTestClient(t, rt)
+	result := c.BootstrapSessionWithIAAAVerification(&config.Config{Username: "testuser"}, "secret", AuthChallengeSMS, "123456")
+	if result.Challenge != AuthChallengeSMS || result.ChallengeStage != AuthChallengeStageIAAA || rt.sendCalls != 0 || rt.modeCalls != 0 {
+		t.Fatalf("challenge=%q/%q sends=%d mode calls=%d", result.ChallengeStage, result.Challenge, rt.sendCalls, rt.modeCalls)
+	}
+}
+
 func TestOAuthLoginWithVerificationSubmitsIAAASMSCode(t *testing.T) {
 	rt := &iaaaSMSRoundTripper{}
 	c := newIAAASMSTestClient(t, rt)
 	result, err := c.OAuthLoginWithVerification("1234567890", "secret", "654321", "")
 	if err != nil || result["token"] != "oauth-token" || rt.lastSMSCode != "654321" {
 		t.Fatalf("result/error/code = %+v/%v/%q", result, err, rt.lastSMSCode)
+	}
+	if got := c.httpClient.Transport.(*iaaaPublicKeyTransport).lastPassword; got != "secret" {
+		t.Fatal("IAAA password did not decrypt to the input")
+	}
+}
+
+func TestOAuthLoginDoesNotSendPasswordWithoutAUsablePublicKey(t *testing.T) {
+	rt := &iaaaSMSRoundTripper{}
+	c := newIAAASMSTestClient(t, rt)
+	transport := c.httpClient.Transport.(*iaaaPublicKeyTransport)
+	transport.body = `{"success":true,"key":"invalid","version":"test-key"}`
+	_, err := c.OAuthLoginWithVerification("student", "test-password", "", "")
+	if err == nil || rt.oauthCalls != 0 {
+		t.Fatalf("err=%v login requests=%d", err, rt.oauthCalls)
 	}
 }
 

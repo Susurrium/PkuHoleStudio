@@ -2,7 +2,7 @@
 
 PkuHoleStudio 是一款本地优先的北大树洞桌面客户端与个人资料研究工作台。它一方面覆盖树洞的大部分日常浏览、发布与互动操作，另一方面提供 24 小时热榜、自托管 Observer 最近删除追踪、离线 SQLite/FTS5 资料库、研究项目、Archive v2.1 归档迁移与可选 AI 证据研究能力。
 
-当前正式发布版：**`v0.1.1`** · [最新版本下载](https://github.com/Susurrium/PkuHoleStudio/releases/latest) · [变更记录](CHANGELOG.md) · [在线交互式架构图](https://susurrium.github.io/PkuHoleStudio/) · [完整文档索引](docs/README.md)
+当前正式发布版：**`v0.1.2`** · [最新版本下载](https://github.com/Susurrium/PkuHoleStudio/releases/latest) · [变更记录](CHANGELOG.md) · [在线交互式架构图](https://susurrium.github.io/PkuHoleStudio/) · [完整文档索引](docs/README.md)
 
 > PkuHoleStudio 的 TUI、采集器与部分旧版兼容接口沿用并改造自 [PKUHoleTUI](https://github.com/dfshfghj/PKUHoleTUI)。来源与授权边界见 [NOTICE.md](NOTICE.md)。
 
@@ -75,4 +75,4 @@ PkuHoleStudio 提供免安装单文件发行包，普通使用无需安装 Go、
 | 系统架构 | [总览](docs/architecture/overview.md) · [认证与流控](docs/architecture/auth-and-request-control.md) · [任务与更新](docs/architecture/jobs-and-post-updates.md) · [存储与检索](docs/architecture/storage-and-search.md) · [AI 与归档](docs/architecture/ai-and-archive-design.md) · [三套 Web 预设](docs/architecture/web-ui-presets.md) | 内部模块职责、协议边界、不变量与设计权衡 |
 | 交互式图表 | [docs/diagrams/README.md](docs/diagrams/README.md) · [在线画廊](https://susurrium.github.io/PkuHoleStudio/) | 7 张基于源码证据生成的 Archify 交互式图表 |
 | 技术参考 | [CLI 与配置](docs/reference/cli-and-config.md) · [Studio API v1](docs/reference/api-v1.md) · [上游接口笔记](docs/reference/upstream-treehole-api.md) · [UI 规格](docs/reference/ui-specs/classic-treehole-ui-spec.md) | 命令参数、配置文件、HTTP 接口与界面基线 |
-| 开发与发布 | [AGENTS.md](AGENTS.md) · [变更记录](CHANGELOG.md) · [发布说明](docs/releases/v0.1.1.md) | 源码构建、测试验证、文档归属与发版流程 |
+| 开发与发布 | [AGENTS.md](AGENTS.md) · [变更记录](CHANGELOG.md) · [发布说明](docs/releases/v0.1.2.md) | 源码构建、测试验证、文档归属与发版流程 |

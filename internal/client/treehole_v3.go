@@ -1083,6 +1083,25 @@ func cleanCourseText(raw string) string {
 	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
 
+type postTopFlag int
+
+func (flag *postTopFlag) UnmarshalJSON(data []byte) error {
+	// 树洞接口也会用带引号的整数表示置顶状态。
+	var value json.Number
+	if err := json.Unmarshal(data, &value); err != nil {
+		return fmt.Errorf("decode is_top: %w", err)
+	}
+	if value == "" {
+		return nil
+	}
+	integer, err := strconv.Atoi(value.String())
+	if err != nil {
+		return fmt.Errorf("decode is_top: %w", err)
+	}
+	*flag = postTopFlag(integer)
+	return nil
+}
+
 type postDTO struct {
 	Pid             int32        `json:"pid"`
 	Text            string       `json:"text"`
@@ -1094,7 +1113,7 @@ type postDTO struct {
 	Extra           int32        `json:"extra"`
 	Anonymous       int          `json:"anonymous"`
 	Protected       int16        `json:"protected"`
-	IsTop           int          `json:"is_top"`
+	IsTop           postTopFlag  `json:"is_top"`
 	Label           int16        `json:"label"`
 	Status          int16        `json:"status"`
 	IsComment       int          `json:"is_comment"`
@@ -1140,7 +1159,7 @@ func (dto postDTO) toModel() models.Post {
 		Extra:           dto.Extra,
 		Anonymous:       models.BoolFromInt(dto.Anonymous),
 		Protected:       dto.Protected,
-		IsTop:           models.BoolFromInt(dto.IsTop),
+		IsTop:           models.BoolFromInt(int(dto.IsTop)),
 		Label:           dto.Label,
 		Status:          dto.Status,
 		IsComment:       models.BoolFromInt(dto.IsComment),

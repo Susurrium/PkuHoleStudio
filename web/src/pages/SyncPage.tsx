@@ -54,6 +54,7 @@ export function SyncPage() {
 
   const status = session.data
   const online = Boolean(status?.checked && status.can_read_online)
+  const needsCode = status?.challenge === 'sms' || status?.challenge === 'otp'
   const syncJobs = (jobs.data ?? []).filter((job) => syncTypes.has(job.type))
   const recentJobs = syncJobs.slice(0, 3)
   return <>
@@ -63,7 +64,7 @@ export function SyncPage() {
         <div className="flex items-start gap-3"><div className={`grid size-11 shrink-0 place-items-center rounded-xl ${online ? 'bg-teal-soft text-teal' : 'bg-coral-soft text-coral'}`}>{online ? <ShieldCheck size={20} /> : <KeyRound size={20} />}</div><div><p className="font-semibold">{online ? '已经登录，可以保存在线内容' : status?.has_session ? '已找到本机登录信息' : '需要登录树洞'}</p><p className="mt-1 text-sm leading-6 text-ink-soft">{sessionDescription(status, online)}</p>{status?.challenge_reason && <details className="mt-2 text-xs text-ink-soft"><summary className="cursor-pointer text-coral">查看验证详情</summary><p className="mt-1 break-all">{status.challenge_reason}</p></details>}</div></div>
 		{!online && <div className="w-full max-w-md lg:w-[420px]">
 		  <LoginPanel status={status} onStatus={setSession} />
-		  {!status?.challenge && <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs"><button className="font-semibold text-ink-soft hover:text-ink" type="button" disabled={reload.isPending} onClick={() => reload.mutate()}>{reload.isPending ? '正在重新读取…' : '我刚在其他客户端登录，重新读取'}</button><Link className="font-semibold text-ink-soft hover:text-ink" to="/imports">只迁移已有资料 →</Link></div>}
+		  {!needsCode && <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs"><button className="font-semibold text-ink-soft hover:text-ink" type="button" disabled={reload.isPending} onClick={() => reload.mutate()}>{reload.isPending ? '正在重新读取…' : '我刚在其他客户端登录，重新读取'}</button><Link className="font-semibold text-ink-soft hover:text-ink" to="/imports">只迁移已有资料 →</Link></div>}
 		  {reload.error && <InlineError message="未能重新读取其他客户端的登录状态，请直接使用学号登录。" error={reload.error} />}
 		</div>}
       </div>
@@ -120,7 +121,7 @@ function LoginPanel({ status, onStatus }: { status?: AuthStatus; onStatus: (valu
   const login = useMutation({ mutationFn: () => api.loginSession(username.trim(), password), onSuccess: (value) => { if (value.can_read_online || value.challenge_stage !== 'iaaa') setPassword(''); onStatus(value) } })
 	const challenge = status?.challenge === 'sms' || status?.challenge === 'otp' ? status.challenge : undefined
 	const stage = status?.challenge_stage ?? ''
-	const verify = useMutation({ mutationFn: () => api.continueSession(stage, challenge!, username.trim(), password, code.trim()), onSuccess: (value) => { setCode(''); if (value.can_read_online) setPassword(''); onStatus(value) } })
+	const verify = useMutation({ mutationFn: () => api.continueSession(stage, challenge!, username.trim(), password, code.trim()), onSuccess: (value) => { setCode(''); if (value.can_read_online || value.challenge_stage !== 'iaaa') setPassword(''); onStatus(value) } })
 	const resend = useMutation({ mutationFn: () => api.sendSessionSMS(stage === 'treehole' ? 'treehole' : 'iaaa', username.trim()), onSuccess: onStatus })
 	const isOTP = challenge === 'otp'
 	const verificationHelp = isOTP
@@ -154,7 +155,9 @@ function SyncJob({ job }: { job: Job }) {
 
 function sessionDescription(status: AuthStatus | undefined, online: boolean) {
 	if (online) return '登录状态有效。现在可以按 PID、关注列表或最新时间线保存内容。'
-	if (status?.challenge) return '还需要完成一次验证码验证。'
+	if (status?.challenge === 'sms' || status?.challenge === 'otp') return '还需要完成一次验证码验证。'
+	if (status?.challenge === 'username' || status?.challenge === 'password') return '请重新输入学号和密码。'
+	if (status?.failure_kind && status.failure_kind !== 'none' && status.message) return status.message
 	if (status?.has_session) return '点击“重新检测”确认登录是否仍然有效，或重新登录。'
 	return '登录后可以把选择的在线内容保存到本机。'
 }

@@ -255,6 +255,7 @@ func sameOrigin(left, right *url.URL) bool {
 
 type observerResponseError struct {
 	Status  int
+	Code    string
 	Message string
 }
 
@@ -266,6 +267,7 @@ func observerHTTPError(status int, data []byte) error {
 	message := strings.TrimSpace(string(data))
 	var envelope struct {
 		Error struct {
+			Code    string `json:"code"`
 			Message string `json:"message"`
 		} `json:"error"`
 		Message string `json:"message"`
@@ -283,7 +285,7 @@ func observerHTTPError(status int, data []byte) error {
 	if message == "" {
 		message = http.StatusText(status)
 	}
-	return &observerResponseError{Status: status, Message: message}
+	return &observerResponseError{Status: status, Code: envelope.Error.Code, Message: message}
 }
 
 func decodeObserverPayload(data []byte, output any) error {
@@ -1054,6 +1056,16 @@ func (s *ObserverService) ResendChallenge(ctx context.Context) (ObserverStatusRe
 func (s *ObserverService) RetryAuth(ctx context.Context) (ObserverStatusResult, error) {
 	var ignored map[string]any
 	if err := s.client.DoJSON(ctx, http.MethodPost, "/api/v1/auth/retry", nil, &ignored); err != nil {
+		var response *observerResponseError
+		if errors.As(err, &response) && response.Status == http.StatusConflict && response.Code == "authentication_failed" {
+			status, statusErr := s.Status(ctx)
+			if statusErr != nil {
+				return ObserverStatusResult{}, fmt.Errorf("读取 Observer 验证状态失败: %w", statusErr)
+			}
+			if status.ChallengeRequired || status.AuthState == "authenticated" {
+				return status, nil
+			}
+		}
 		return ObserverStatusResult{}, err
 	}
 	return s.Status(ctx)
