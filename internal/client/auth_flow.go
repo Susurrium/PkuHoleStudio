@@ -3,6 +3,7 @@ package client
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -34,10 +35,11 @@ type AuthBootstrapResult struct {
 }
 
 func DetectAuthChallenge(message string) AuthChallengeKind {
+	message = strings.ToLower(message)
 	switch {
-	case strings.Contains(message, "短信验证"):
+	case strings.Contains(message, "短信验证"), strings.Contains(message, "sms verification"):
 		return AuthChallengeSMS
-	case strings.Contains(message, "令牌验证"), strings.Contains(message, "手机令牌"), strings.Contains(message, "动态口令"):
+	case strings.Contains(message, "令牌验证"), strings.Contains(message, "手机令牌"), strings.Contains(message, "动态口令"), strings.Contains(message, "token verification"):
 		return AuthChallengeOTP
 	default:
 		return AuthChallengeNone
@@ -118,17 +120,48 @@ func (c *Client) bootstrapSessionWithIAAAVerification(cfg *config.Config, passwo
 		result.Status.FailureKind = SessionFailureLogin
 		result.Status.Message = oauthFailureMessage(oauthResult)
 		result.Challenge = DetectAuthChallenge(result.Status.Message)
-		if result.Challenge != AuthChallengeNone || !isExplicitIAAACredentialFailure(result.Status.Message) {
-			if mode, modeErr := c.lookupIAAAVerificationMode(cfg.Username); modeErr == nil && mode != AuthChallengeNone {
-				if mode != result.Challenge && mode == AuthChallengeOTP {
-					result.Status.Message = "统一身份认证要求手机令牌验证；请打开“北京大学”App，在“我的 → 手机令牌”中获取当前 6 位动态口令"
-				}
-				result.Challenge = mode
+		credentialFailure := result.Challenge == AuthChallengeNone && isExplicitIAAACredentialFailure(result.Status.Message)
+		lookup := "未查询"
+		if result.Challenge == AuthChallengeNone && !credentialFailure {
+			switch {
+			case smsCode != "":
+				result.Challenge = AuthChallengeSMS
+			case otpCode != "":
+				result.Challenge = AuthChallengeOTP
 			}
 		}
-		if result.Challenge == AuthChallengeNone {
+		if smsCode == "" && otpCode == "" && !credentialFailure {
+			mode, modeErr := c.lookupIAAAVerificationMode(cfg.Username)
+			// 账号已开通某种验证方式时，仍需要本次登录明确要求验证。
+			if modeErr != nil {
+				lookup = modeErr.Error()
+				if result.Challenge == AuthChallengeNone {
+					result.Status.Message += "（" + lookup + "）"
+				}
+			} else {
+				lookup = "无手机验证方式"
+				if mode != AuthChallengeNone {
+					lookup = string(mode)
+					if result.Challenge != AuthChallengeNone {
+						if mode != result.Challenge && mode == AuthChallengeOTP {
+							result.Status.Message = "统一身份认证要求手机令牌验证；请打开“北京大学”App，在“我的 → 手机令牌”中获取当前 6 位动态口令"
+						}
+						result.Challenge = mode
+					}
+				}
+			}
+		}
+		fields := make([]string, 0)
+		for _, field := range []string{"success", "code", "errorCode", "message", "msg", "error_description", "error", "errors", "isMobileAuthen", "authenMode", "token"} {
+			if value, present := oauthResult[field]; present {
+				fields = append(fields, fmt.Sprintf("%s:%T", field, value))
+			}
+		}
+		slog.Info("IAAA login response without token", "http_status", http.StatusOK, "json_fields", fields,
+			"verification", result.Challenge, "verification_lookup", lookup, "credential_failure", credentialFailure)
+		if credentialFailure {
 			result.Challenge = AuthChallengePassword
-		} else {
+		} else if result.Challenge != AuthChallengeNone {
 			result.ChallengeStage = AuthChallengeStageIAAA
 		}
 		if result.Challenge == AuthChallengeSMS && smsCode == "" {
@@ -141,7 +174,9 @@ func (c *Client) bootstrapSessionWithIAAAVerification(cfg *config.Config, passwo
 				result.Status.Message = "短信验证码已发送，请检查 IAAA 绑定手机号"
 			}
 		}
-		result.ChallengeReason = result.Status.Message
+		if result.Challenge != AuthChallengeNone {
+			result.ChallengeReason = result.Status.Message
+		}
 		return result
 	}
 
@@ -174,7 +209,8 @@ func (c *Client) bootstrapSessionWithIAAAVerification(cfg *config.Config, passwo
 }
 
 func isExplicitIAAACredentialFailure(message string) bool {
-	for _, marker := range []string{"用户名", "密码", "未激活", "不存在", "冻结", "锁定", "图形验证码", "验证码错误"} {
+	message = strings.ToLower(message)
+	for _, marker := range []string{"用户名", "密码", "未激活", "不存在", "冻结", "锁定", "图形验证码", "user id or password", "invalid credentials"} {
 		if strings.Contains(message, marker) {
 			return true
 		}
@@ -193,7 +229,7 @@ func oauthFailureMessage(result map[string]interface{}) string {
 			return message
 		}
 	}
-	return "OAuth 登录未返回 token，请检查学号格式和密码后重试"
+	return "OAuth 登录未返回 token，IAAA 未提供明确的认证结果"
 }
 
 func authMessageValue(value interface{}) string {
@@ -201,7 +237,7 @@ func authMessageValue(value interface{}) string {
 	case string:
 		return strings.TrimSpace(current)
 	case map[string]interface{}:
-		for _, key := range []string{"message", "msg", "error_description", "error"} {
+		for _, key := range []string{"message", "msg", "error_description", "error", "errors"} {
 			if message := authMessageValue(current[key]); message != "" {
 				return message
 			}
@@ -234,6 +270,7 @@ func (c *Client) ContinueAuthChallenge(kind AuthChallengeKind, code string) Auth
 				Message:     err.Error(),
 			},
 			Challenge:       kind,
+			ChallengeStage:  AuthChallengeStageTreehole,
 			ChallengeReason: err.Error(),
 		}
 	}

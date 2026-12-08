@@ -92,6 +92,52 @@ func TestListPostsV3IncludesPIDQuery(t *testing.T) {
 	}
 }
 
+func TestListPostsV3ParsesNumericAndStringPinnedFlags(t *testing.T) {
+	capture := newV3CaptureClient(t, `{"code":20000,"data":{"list":[
+		{"pid":101,"is_top":"0"},{"pid":102,"is_top":"1"},
+		{"pid":103,"is_top":0},{"pid":104,"is_top":1},
+		{"pid":105,"is_top":null},{"pid":106}
+	],"total":6}}`)
+	posts, total, err := capture.client.ListPostsV3(V3ListPostsParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []bool{false, true, false, true, false, false}
+	if len(posts) != len(want) || total != len(want) {
+		t.Fatalf("posts/total = %d/%d, want %d", len(posts), total, len(want))
+	}
+	for i, pinned := range want {
+		if bool(posts[i].IsTop) != pinned {
+			t.Errorf("post %d is_top = %v, want %v", posts[i].Pid, posts[i].IsTop, pinned)
+		}
+	}
+}
+
+func TestPostDetailV3ParsesStringPinnedFlag(t *testing.T) {
+	withComments := newV3CaptureClient(t, `{"code":20000,"data":{"hole":{"pid":101,"is_top":"1"},"list":[],"total":0}}`)
+	post, _, _, err := withComments.client.GetPostOne(101, 1)
+	if err != nil || post == nil || !bool(post.IsTop) {
+		t.Fatalf("GetPostOne: post=%+v, err=%v", post, err)
+	}
+	withoutComments := newV3CaptureClient(t, `{"code":20000,"data":{"pid":101,"is_top":"0"}}`)
+	post, err = withoutComments.client.GetPostGet(101)
+	if err != nil || post == nil || bool(post.IsTop) {
+		t.Fatalf("GetPostGet: post=%+v, err=%v", post, err)
+	}
+}
+
+func TestListPostsV3RejectsInvalidPinnedFlag(t *testing.T) {
+	for _, value := range []string{`"unknown"`, `"1.5"`, `true`} {
+		t.Run(value, func(t *testing.T) {
+			capture := newV3CaptureClient(t, `{"code":20000,"data":{"list":[{"pid":101,"is_top":`+value+`}],"total":1}}`)
+			_, _, err := capture.client.ListPostsV3(V3ListPostsParams{})
+			if err == nil || !strings.Contains(err.Error(), "is_top") {
+				t.Fatalf("ListPostsV3 = %v, want an is_top decoding error", err)
+			}
+		})
+	}
+}
+
 func TestListNotificationsV3ParsesInteractiveMessages(t *testing.T) {
 	capture := newV3CaptureClient(t, `{"code":20000,"data":{"list":[{"id":796701,"pid":8133228,"contents":"new reply","is_read":0,"created_at":"2026-04-08 15:27:19"}],"total":1}}`)
 

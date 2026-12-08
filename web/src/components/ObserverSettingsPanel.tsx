@@ -76,9 +76,19 @@ export function ObserverSettingsPanel() {
 		onSuccess: (next) => {
 			setCode('')
 			client.setQueryData(['observer-status'], next)
-			notify({ title: next.challenge_required ? '验证码已提交' : '服务已恢复登录', description: next.challenge_required ? '仍需完成验证，请检查验证码是否正确或已经过期。' : '后台同步会自动继续。' })
+			notify({ title: next.challenge_required ? '请完成下一项验证' : '服务已恢复登录', description: next.challenge_required ? '请按新表单提示提交验证码。' : '后台采集会自动继续。' })
 		},
-		onError: (error) => notify({ tone: 'error', title: '验证码提交失败', description: errorDescription(error) }),
+		onError: async (error) => {
+			const previous = status.data
+			const refreshed = await status.refetch()
+			const next = refreshed.data
+			if (refreshed.isSuccess && next?.challenge_required && (next.challenge_stage !== previous?.challenge_stage || next.challenge !== previous?.challenge)) {
+				setCode('')
+				notify({ title: '请完成下一项验证', description: '请按新表单提示提交验证码。' })
+				return
+			}
+			notify({ tone: 'error', title: '验证码提交失败', description: errorDescription(error) })
+		},
 	})
 	const resend = useMutation({
 		mutationFn: api.resendObserverChallenge,
@@ -87,7 +97,10 @@ export function ObserverSettingsPanel() {
 	})
 	const retryLogin = useMutation({
 		mutationFn: api.retryObserverLogin,
-		onSuccess: (next) => { client.setQueryData(['observer-status'], next); notify({ title: '已重新发起登录', description: next.challenge_required ? '还需要完成一次验证。' : '登录流程正在继续。' }) },
+		onSuccess: (next) => {
+			client.setQueryData(['observer-status'], next)
+			notify({ title: next.challenge_required ? '请完成登录验证' : '已重新发起登录', description: next.challenge_required ? '请按表单提示输入验证码。' : '请查看服务状态。' })
+		},
 		onError: (error) => notify({ tone: 'error', title: '未能重新登录', description: errorDescription(error) }),
 	})
 

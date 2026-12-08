@@ -121,6 +121,32 @@ func TestObserverConnectionReportsOptionalBuildIdentity(t *testing.T) {
 	}
 }
 
+func TestObserverRetryAuthReturnsPendingVerification(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		switch request.Method + " " + request.URL.Path {
+		case "POST /api/v1/auth/retry":
+			writer.WriteHeader(http.StatusConflict)
+			_, _ = io.WriteString(writer, `{"error":{"code":"authentication_failed","message":"SMS verification is required"}}`)
+		case "GET /api/v1/status":
+			_, _ = io.WriteString(writer, `{"auth_state":"challenge_required","auth":{"challenge":"sms","challenge_stage":"iaaa"}}`)
+		default:
+			http.NotFound(writer, request)
+		}
+	}))
+	defer server.Close()
+	service, err := NewObserverService(&observerRepositoryStub{receipts: map[int64]string{}}, &observerArchiveStub{}, t.TempDir(), config.ObserverConfig{Enabled: true, BaseURL: server.URL, APIToken: "token", RequestTimeout: 15, SyncIntervalMins: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.client.mu.Lock()
+	service.client.client.Transport = server.Client().Transport
+	service.client.mu.Unlock()
+	status, err := service.RetryAuth(context.Background())
+	if err != nil || !status.ChallengeRequired || status.ChallengeStage != "iaaa" || status.Challenge != "sms" {
+		t.Fatalf("status=%+v err=%v", status, err)
+	}
+}
+
 func TestObserverStatusMapsOptionalGlobalTrafficGuard(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.URL.Path != "/api/v1/status" {
